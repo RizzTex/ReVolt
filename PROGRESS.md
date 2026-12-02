@@ -5,8 +5,8 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 
 | Tahap | Pekerjaan | Definition of Done | Status |
 |---|---|---|---|
-| 0 | Inisialisasi repo, `package.json`, struktur folder, `Docs/PRD.md`, `reference/`, `.env.example`, README | `npm install` dan `npm test` berjalan (boleh 0 test) | dikerjakan |
-| 1 | `schema.sql`, `seed.js`, login/registrasi, middleware role | Tiga role bisa login; endpoint role salah → 403; test 3 role lolos | belum mulai |
+| 0 | Inisialisasi repo, `package.json`, struktur folder, `Docs/PRD.md`, `reference/`, `.env.example`, README | `npm install` dan `npm test` berjalan (boleh 0 test) | selesai |
+| 1 | `schema.sql`, `seed.js`, login/registrasi, middleware role | Tiga role bisa login; endpoint role salah → 403; test 3 role lolos | dikerjakan |
 | 2 | Semua kelas struktur data + unit test | `npm test` hijau; tiap kelas 4 jenis kasus; tidak ada Array/Map/Set sebagai penyimpanan inti | belum mulai |
 | 3 | Form upload, konfirmasi penerimaan, antrean pengecekan, keputusan Admin | Barang naik sampai `MENUNGGU_KEPUTUSAN` dan diputuskan; undo berfungsi; memori sinkron DB (test restart) | belum mulai |
 | 4 | Antar jemput, penugasan armada, simulasi pergerakan | 5 skenario Dijkstra lolos; armada bergerak tiap 3 detik; Pengguna hanya melihat armadanya | belum mulai |
@@ -37,6 +37,4 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 
 ## Hal yang menggantung
 
-- Konfirmasi manusia: apakah dependensi SPEC bagian 2 (Express, better-sqlite3, bcryptjs,
-  jsonwebtoken, multer, dotenv) boleh dipasang pada tahap 1.
-- Tenggat dan jadwal demo belum diketahui (SPEC bagian 12).
+- Tenggat dan jadwal demo: belum ditentukan.
