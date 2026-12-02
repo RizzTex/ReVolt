@@ -65,17 +65,25 @@ describe('Tahap 0 — Inisialisasi kerangka proyek', () => {
     assert.ok(gi.includes('!uploads/.gitkeep'), 'upload .gitkeep tidak dikecualikan');
   });
 
-  // src/server.js ada (placeholder)
-  test('src/server.js ada dan valid JS/ESM', () => {
+  // src/server.js ada (implementasi Express)
+  test('src/server.js ada dan valid JS/ESM (Express)', () => {
     const s = readFileSync(resolve(ROOT, 'src/server.js'), 'utf8');
-    assert.ok(s.includes('createServer'), 'tidak ada createServer');
-    assert.ok(s.includes('http://localhost:'), 'tidak ada log port');
+    assert.ok(s.includes('express'), 'tidak ada express import');
+    assert.ok(s.includes('verifyToken'), 'tidak ada middleware verifyToken');
+    assert.ok(s.includes('checkRole'), 'tidak ada middleware checkRole');
+    assert.ok(s.includes('cookieParser'), 'tidak ada cookieParser');
+    assert.ok(s.includes('bcrypt'), 'tidak ada bcrypt');
+    assert.ok(s.includes('jwt'), 'tidak ada jwt');
+    assert.ok(s.includes('better-sqlite3'), 'tidak ada better-sqlite3');
   });
 
-  // db/seed.js ada (placeholder)
-  test('db/seed.js ada', () => {
+  // db/seed.js ada (implementasi nyata)
+  test('db/seed.js ada dan idempoten', () => {
     const s = readFileSync(resolve(ROOT, 'db/seed.js'), 'utf8');
-    assert.ok(s.includes('Belum ada skema'), 'tidak ada pesan placeholder');
+    assert.ok(s.includes('seedUsers'), 'tidak ada seedUsers');
+    assert.ok(s.includes('seedCategories'), 'tidak ada seedCategories');
+    assert.ok(s.includes('insertIfNotExists'), 'tidak ada insertIfNotExists');
+    assert.ok(!s.includes('Belum ada skema'), 'masih placeholder');
   });
 
   // PROGRESS.md ada dan berisi daftar tahap
@@ -84,6 +92,6 @@ describe('Tahap 0 — Inisialisasi kerangka proyek', () => {
     for (let i = 0; i <= 9; i++) {
       assert.ok(p.includes(`| ${i} `), `tahap ${i} tidak ditemukan`);
     }
-    assert.ok(p.includes('dikerjakan'), 'status tahap 0 tidak dikerjakan');
+    assert.ok(p.includes('selesai'), 'status tahap 0 tidak selesai');
   });
 });
