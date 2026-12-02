@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReVolt — Reuse, Recycle, Revive Electronics</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+<!-- ============ HEADER + ROLE SWITCH ============ -->
+<header class="bg-emerald-700 text-white shadow">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-xl font-bold">⚡ ReVolt</h1>
+      <p class="text-xs text-emerald-100">Reuse · Recycle · Revive Electronics — SDG 12</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xs text-emerald-100">Masuk sebagai:</span>
+      <div id="roleSwitch" class="flex rounded-lg overflow-hidden border border-emerald-400"></div>
+    </div>
+  </div>
+  <nav class="max-w-6xl mx-auto px-4 flex gap-1 overflow-x-auto" id="tabNav"></nav>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 py-6">
+
+  <!-- ============ TAB 0: SIMULASI 3D OTOMATIS (semua struktur data divisualisasikan) ============ -->
+  <section id="tab0" class="space-y-4">
+    <div class="bg-white rounded-xl shadow p-3 flex flex-wrap items-center gap-2 text-sm">
+      <button id="btnAuto" onclick="toggleAuto()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-medium"></button>
+      <div class="flex rounded-lg overflow-hidden border" id="kecBtns"></div>
+      <button onclick="spawnAcak()" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white">+ Donasi Acak</button>
+      <span class="text-slate-300">|</span>
+      <button onclick="camRotate(-0.4)" class="px-3 py-1.5 rounded-lg border" title="Putar kiri">⟲</button>
+      <button onclick="camRotate(0.4)" class="px-3 py-1.5 rounded-lg border" title="Putar kanan">⟳</button>
+      <button onclick="camReset()" class="px-3 py-1.5 rounded-lg border">Reset Kamera</button>
+      <label class="flex items-center gap-1 text-slate-600"><input type="checkbox" id="chkPutar" onchange="cam.auto=this.checked"> Putar otomatis</label>
+      <span class="ml-auto text-xs text-slate-400 hidden md:inline">Seret = putar/miringkan · Scroll = zoom · Klik rumah = ajukan donasi</span>
+    </div>
+    <div class="grid lg:grid-cols-4 gap-4">
+      <div class="lg:col-span-3 bg-white rounded-xl shadow p-2">
+        <canvas id="simCanvas" class="w-full rounded-lg touch-none block" style="height:540px;width:100%;touch-action:none;cursor:grab"></canvas>
+        <div class="flex flex-wrap gap-x-4 gap-y-1 px-2 pt-2 text-xs text-slate-600" id="simLegend"></div>
+      </div>
+      <div class="space-y-4">
+        <div class="bg-white rounded-xl shadow p-4"><h3 class="font-semibold mb-2">Status Struktur Data</h3><div id="simHud" class="text-sm space-y-1"></div></div>
+        <div class="bg-white rounded-xl shadow p-4"><h3 class="font-semibold mb-2">Log Kejadian</h3><ol id="simLog" class="text-xs space-y-1 max-h-56 overflow-y-auto"></ol></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TAB 1: DONASI + ANTREAN PENJEMPUTAN (Queue & Graph) ============ -->
+  <section id="tab1" class="space-y-6">
+    <div class="grid md:grid-cols-2 gap-6">
+      <div class="bg-white rounded-xl shadow p-5 space-y-3">
+        <h2 class="font-semibold text-lg">Form Donasi E-Waste</h2>
+        <label class="block text-sm">Nama donatur
+          <input id="fDonor" class="mt-1 w-full border rounded-lg px-3 py-2" placeholder="mis. Budi Santoso">
+        </label>
+        <label class="block text-sm">Jenis perangkat
+          <select id="fJenis" class="mt-1 w-full border rounded-lg px-3 py-2"></select>
+        </label>
+        <label class="block text-sm">Lokasi penjemputan
+          <select id="fLokasi" class="mt-1 w-full border rounded-lg px-3 py-2" onchange="previewRute()"></select>
+        </label>
+        <div id="rutePreview" class="text-sm bg-amber-50 border border-amber-200 rounded-lg p-3"></div>
+        <button id="btnAjukan" onclick="ajukanDonasi()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg py-2 font-medium">Ajukan Penjemputan (Enqueue)</button>
+        <p id="infoAjukan" class="text-xs text-red-600 hidden">Peran Teknisi tidak dapat mengajukan donasi.</p>
+      </div>
+      <div class="bg-white rounded-xl shadow p-5">
+        <h2 class="font-semibold text-lg mb-1">Peta Rute (Graph + Dijkstra)</h2>
+        <p class="text-xs text-slate-500 mb-2">Node hijau = posko, abu-abu = lokasi donatur. Angka pada garis = jarak (km). Jalur oranye = rute terpendek.</p>
+        <div id="graphView"></div>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="font-semibold text-lg">Antrean Penjemputan (FCFS) <span id="pickupCount" class="text-sm font-normal text-slate-500"></span></h2>
+        <button id="btnJemput" onclick="prosesJemput()" class="bg-sky-600 hover:bg-sky-700 text-white rounded-lg px-4 py-2 text-sm">Jemput Antrean Terdepan (Dequeue)</button>
+      </div>
+      <div id="pickupList" class="space-y-2"></div>
+    </div>
+  </section>
+
+  <!-- ============ TAB 2: TRIASE POSKO + UNDO (Stack) ============ -->
+  <section id="tab2" class="hidden">
+    <div id="tab2Locked" class="hidden bg-white rounded-xl shadow p-8 text-center text-slate-500">🔒 Dashboard triase hanya untuk <b>Admin Posko</b>.</div>
+    <div id="tab2Body" class="grid md:grid-cols-2 gap-6">
+      <div class="bg-white rounded-xl shadow p-5">
+        <h2 class="font-semibold text-lg mb-1">Inspeksi &amp; Triase</h2>
+        <p class="text-xs text-slate-500 mb-3">Barang hasil jemputan menunggu keputusan: Donasi, Perbaikan, atau Afkir.</p>
+        <div id="triaseList" class="space-y-3"></div>
+      </div>
+      <div class="bg-white rounded-xl shadow p-5">
+        <div class="flex items-center justify-between mb-1">
+          <h2 class="font-semibold text-lg">Riwayat Aksi (Stack)</h2>
+          <button onclick="undo()" class="bg-amber-500 hover:bg-amber-600 text-white rounded-lg px-4 py-1.5 text-sm">↶ Undo (Pop)</button>
+        </div>
+        <p id="stackInfo" class="text-xs text-slate-500 mb-3"></p>
+        <ol id="historyList" class="space-y-2 text-sm"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TAB 3: KATALOG + KANIBALISASI (Linked List & Tree & Rekursif) ============ -->
+  <section id="tab3" class="hidden space-y-6">
+    <div class="bg-white rounded-xl shadow p-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="font-semibold text-lg">Buffer Inventori (Linked List)</h2>
+        <p id="bufferInfo" class="text-sm text-slate-500"></p>
+      </div>
+      <button id="btnFlush" onclick="flushBuffer()" class="bg-slate-700 hover:bg-slate-800 text-white rounded-lg px-4 py-2 text-sm">Simpan Buffer ke Penyimpanan Permanen</button>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-6">
+      <div class="bg-white rounded-xl shadow p-5">
+        <h2 class="font-semibold text-lg mb-3">Katalog Layak Donasi</h2>
+        <div id="katalogList" class="space-y-2"></div>
+      </div>
+      <div class="bg-white rounded-xl shadow p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-lg">Antrean Servis Teknisi (FCFS)</h2>
+        </div>
+        <div id="servisList" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl shadow p-5">
+      <h2 class="font-semibold text-lg mb-1">Kanibalisasi Barang Afkir (Tree + Rekursif)</h2>
+      <p class="text-xs text-slate-500 mb-3">Teknisi mencentang komponen yang masih hidup. Sisanya dihitung sebagai logam untuk dilebur. Nilai logam adalah angka simulasi, bukan data lab.</p>
+      <div id="afkirList" class="space-y-4"></div>
+    </div>
+  </section>
+
+  <!-- ============ BENCHMARK & KOMPLEKSITAS ============ -->
+  <details class="mt-8 bg-white rounded-xl shadow p-5">
+    <summary class="cursor-pointer font-semibold">Benchmark &amp; Tabel Kompleksitas (untuk Bab Hasil dan Pembahasan)</summary>
+    <div class="mt-4 space-y-3">
+      <button onclick="jalankanBenchmark()" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg px-4 py-2 text-sm">Jalankan Benchmark (n = 20.000)</button>
+      <div id="benchOut" class="text-sm"></div>
+      <table class="w-full text-xs border">
+        <thead class="bg-slate-100"><tr><th class="p-2 text-left">Struktur</th><th class="p-2 text-left">Fitur</th><th class="p-2 text-left">Waktu</th><th class="p-2 text-left">Ruang</th></tr></thead>
+        <tbody>
+          <tr class="border-t"><td class="p-2">Tree</td><td class="p-2">Breakdown komponen</td><td class="p-2">O(n)</td><td class="p-2">O(n)</td></tr>
+          <tr class="border-t"><td class="p-2">Rekursif</td><td class="p-2">Akumulasi logam</td><td class="p-2">O(n)</td><td class="p-2">O(d)</td></tr>
+          <tr class="border-t"><td class="p-2">Graph</td><td class="p-2">Dijkstra (min-heap)</td><td class="p-2">O((V+E) log V)</td><td class="p-2">O(V+E)</td></tr>
+          <tr class="border-t"><td class="p-2">Queue</td><td class="p-2">Antrean jemput/servis</td><td class="p-2">O(1)</td><td class="p-2">O(n)</td></tr>
+          <tr class="border-t"><td class="p-2">Stack</td><td class="p-2">Undo triase</td><td class="p-2">O(1)</td><td class="p-2">O(n)</td></tr>
+          <tr class="border-t"><td class="p-2">Linked List</td><td class="p-2">Buffer inventori</td><td class="p-2">Insert O(1), Search O(n)</td><td class="p-2">O(n)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+</main>
+
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-sm px-4 py-2 rounded-lg shadow-lg hidden"></div>
+
+<script>
+/* =====================================================================
+   ReVolt — Fondasi Prototype
+   Semua struktur data ditulis manual (tanpa library luar).
+   ===================================================================== */
+
+/* ---------- 1. QUEUE (linked, enqueue & dequeue O(1)) ---------- */
+class QueueNode { constructor(data) { this.data = data; this.next = null; } }
+class Queue {
+  constructor() { this.head = null; this.tail = null; this.size = 0; }
+  enqueue(data) {                       // O(1): tambah di belakang
+    const n = new QueueNode(data);
+    if (this.tail) this.tail.next = n; else this.head = n;
+    this.tail = n; this.size++;
+  }
+  dequeue() {                           // O(1): ambil dari depan (FCFS)
+    if (!this.head) return null;
+    const data = this.head.data;
+    this.head = this.head.next;
+    if (!this.head) this.tail = null;
+    this.size--;
+    return data;
+  }
+  peek() { return this.head ? this.head.data : null; }
+  toArray() { const out = []; for (let c = this.head; c; c = c.next) out.push(c.data); return out; }
+  removeWhere(fn) {                     // O(n): hanya dipakai saat Undo
+    let prev = null, cur = this.head;
+    while (cur) {
+      if (fn(cur.data)) {
+        if (prev) prev.next = cur.next; else this.head = cur.next;
+        if (cur === this.tail) this.tail = prev;
+        this.size--; return true;
+      }
+      prev = cur; cur = cur.next;
+    }
+    return false;
+  }
+}
+
+/* ---------- 2. STACK (push/pop O(1)) ---------- */
+class Stack {
+  constructor() { this.items = []; }
+  push(x) { this.items.push(x); }
+  pop() { return this.items.length ? this.items.pop() : null; }
+  peek() { return this.items.length ? this.items[this.items.length - 1] : null; }
+  get size() { return this.items.length; }
+  toArrayTopFirst() { return [...this.items].reverse(); }
+}
+
+/* ---------- 3. LINKED LIST (append O(1), find O(n)) ---------- */
+class ListNode { constructor(data) { this.data = data; this.next = null; } }
+class LinkedList {
+  constructor() { this.head = null; this.tail = null; this.size = 0; }
+  append(data) {                        // O(1) karena menyimpan pointer tail
+    const n = new ListNode(data);
+    if (this.tail) this.tail.next = n; else this.head = n;
+    this.tail = n; this.size++;
+  }
+  find(fn) { for (let c = this.head; c; c = c.next) if (fn(c.data)) return c.data; return null; } // O(n)
+  toArray() { const out = []; for (let c = this.head; c; c = c.next) out.push(c.data); return out; }
+  clear() { this.head = this.tail = null; this.size = 0; }
+}
+
+/* ---------- 4. TREE (hierarki komponen / BOM) ---------- */
+class TreeNode {
+  constructor(name, berat = 0, metal = { emas: 0, tembaga: 0, perak: 0 }) {
+    this.name = name; this.berat = berat;   // berat (gram), hanya bermakna di daun
+    this.metal = metal;                      // kandungan logam (gram), hanya di daun
+    this.hidup = false;                      // true = komponen masih berfungsi (dipakai ulang)
+    this.children = [];
+  }
+  add(child) { this.children.push(child); return this; }
+  static from(o) {                           // rebuild dari JSON (restore localStorage)
+    const n = new TreeNode(o.name, o.berat, o.metal);
+    n.hidup = o.hidup; n.children = o.children.map(TreeNode.from); return n;
+  }
+}
+const L = (name, berat, emas, tembaga, perak) => new TreeNode(name, berat, { emas, tembaga, perak });
+const T = (name) => new TreeNode(name);
+// Template BOM per jenis perangkat (angka ilustrasi untuk simulasi)
+const TEMPLATES = {
+  'Laptop': () => T('Laptop')
+    .add(T('Motherboard').add(L('CPU', 8, .03, 1.5, .02)).add(L('RAM', 10, .04, 2, .01)).add(L('Chipset & Konektor', 15, .05, 4, .03)))
+    .add(L('Baterai Li-ion', 250, 0, 12, 0))
+    .add(L('Layar LCD', 300, .01, 3, .01))
+    .add(L('Storage SSD', 50, .02, 2, .01))
+    .add(L('Casing & Engsel', 500, 0, 6, 0)),
+  'Smartphone': () => T('Smartphone')
+    .add(T('Motherboard').add(L('SoC', 3, .02, .8, .01)).add(L('Memori', 2, .01, .5, .005)))
+    .add(L('Baterai', 45, 0, 3, 0))
+    .add(L('Layar & Touch', 60, .005, 1, .005))
+    .add(L('Kamera', 8, .003, .4, .002)),
+  'PC Desktop': () => T('PC Desktop')
+    .add(T('Motherboard').add(L('CPU', 40, .05, 2, .03)).add(L('RAM', 12, .05, 2.5, .02)).add(L('Slot & Chipset', 80, .06, 8, .04)))
+    .add(L('Power Supply', 900, 0, 120, 0))
+    .add(L('Kartu Grafis', 400, .08, 18, .05))
+    .add(L('HDD', 600, 0, 8, 0)),
+  'Hard Disk (Storage)': () => T('Hard Disk')
+    .add(L('PCB Kontroler', 30, .03, 3, .02))
+    .add(L('Platter', 90, 0, 0, 0))
+    .add(L('Motor & Magnet', 120, 0, 10, 0))
+};
+
+/* ---------- 5. REKURSIF (akumulasi potensi logam & komponen hidup) ---------- */
+const kosong = () => ({ hidup: 0, beratHidup: 0, beratLebur: 0, emas: 0, tembaga: 0, perak: 0 });
+const gabung = (a, b) => { const r = {}; for (const k in a) r[k] = a[k] + b[k]; return r; };
+function hitungPotensi(node, stat) {
+  if (node === null) return kosong();       // BASE CASE: node null
+  stat.calls++;
+  if (node.children.length === 0) {         // BASE CASE: daun
+    if (node.hidup) return { ...kosong(), hidup: 1, beratHidup: node.berat };
+    return { hidup: 0, beratHidup: 0, beratLebur: node.berat, ...node.metal };
+  }
+  // RECURSIVE CASE: jumlahkan hasil seluruh subtree
+  return node.children.reduce((acc, c) => gabung(acc, hitungPotensi(c, stat)), kosong());
+}
+
+/* ---------- 6. GRAPH (adjacency list) + DIJKSTRA dengan min-heap ---------- */
+class MinHeap {
+  constructor() { this.h = []; }
+  get size() { return this.h.length; }
+  push(item) {                              // item = [jarak, node]
+    const h = this.h; h.push(item); let i = h.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; }
+  }
+  pop() {
+    const h = this.h; const top = h[0]; const last = h.pop();
+    if (h.length) {
+      h[0] = last; let i = 0;
+      for (;;) {
+        let l = 2 * i + 1, r = l + 1, m = i;
+        if (l < h.length && h[l][0] < h[m][0]) m = l;
+        if (r < h.length && h[r][0] < h[m][0]) m = r;
+        if (m === i) break; [h[m], h[i]] = [h[i], h[m]]; i = m;
+      }
+    }
+    return top;
+  }
+}
+class Graph {
+  constructor() { this.adj = new Map(); this.meta = new Map(); this.edges = []; }
+  addNode(id, meta) { this.adj.set(id, []); this.meta.set(id, meta); }
+  addEdge(a, b, km) { this.adj.get(a).push({ to: b, km }); this.adj.get(b).push({ to: a, km }); this.edges.push({ a, b, km }); }
+  dijkstra(src) {                           // O((V+E) log V)
+    const dist = new Map(), prev = new Map(), heap = new MinHeap();
+    for (const id of this.adj.keys()) dist.set(id, Infinity);
+    dist.set(src, 0); heap.push([0, src]);
+    while (heap.size) {
+      const [d, u] = heap.pop();
+      if (d > dist.get(u)) continue;
+      for (const { to, km } of this.adj.get(u)) {
+        const nd = d + km;
+        if (nd < dist.get(to)) { dist.set(to, nd); prev.set(to, u); heap.push([nd, to]); }
+      }
+    }
+    return { dist, prev };
+  }
+  pathTo(prev, target) { const p = [target]; while (prev.has(p[0])) p.unshift(prev.get(p[0])); return p; }
+}
+
+/* ---------- DATA GRAF (posko & lokasi di Surabaya; jarak simulasi) ---------- */
+const graph = new Graph();
+[['LW','Posko Lidah Wetan (Unesa)',true,70,60],['WK','Posko Wonokromo',true,340,200],['RK','Posko Rungkut',true,600,280],
+ ['WY','Wiyung',false,110,170],['JB','Jambangan',false,200,250],['GY','Gayungan',false,300,320],['DR','Darmo',false,230,130],
+ ['TS','Tegalsari',false,370,90],['GB','Gubeng',false,490,150],['SK','Sukolilo',false,620,100]]
+ .forEach(([id, nama, posko, x, y]) => graph.addNode(id, { nama, posko, x, y }));
+[['LW','WY',4.5],['LW','GY',8],['WY','JB',5],['WY','DR',7],['DR','WK',3],['DR','TS',3.5],['WK','GY',4],['WK','JB',4.5],
+ ['WK','GB',6],['TS','GB',3],['GB','SK',6.5],['GB','RK',7],['SK','RK',5],['JB','GY',3.5],['GY','RK',9]]
+ .forEach(([a, b, km]) => graph.addEdge(a, b, km));
+const nama = (id) => graph.meta.get(id).nama;
+
+function cariRute(lokasi) {                 // posko terdekat dari lokasi donatur
+  const { dist, prev } = graph.dijkstra(lokasi);
+  const poskoList = [...graph.meta].filter(([, m]) => m.posko).map(([id]) => ({ id, km: dist.get(id) })).sort((a, b) => a.km - b.km);
+  const best = poskoList[0];
+  return { posko: best.id, km: best.km, jalur: graph.pathTo(prev, best.id).reverse().reverse(), semua: poskoList };
+}
+// Jalur dari posko -> rumah donatur (dibalik agar urutan rute kurir)
+const jalurKurir = (r) => [...r.jalur].reverse();
+
+/* =====================================================================
+   STATE APLIKASI
+   ===================================================================== */
+const pickupQueue = new Queue();     // antrean penjemputan
+const serviceQueue = new Queue();    // antrean servis teknisi
+const history = new Stack();         // riwayat triase untuk Undo
+const inventory = new LinkedList();  // buffer inventori di RAM
+let role = 'donatur', tab = 'tab0', seq = 1, dirty = 0, selectedRoute = null;
+
+const TABS = [['tab0', '0. Simulasi 3D'], ['tab1', '1. Donasi & Penjemputan'], ['tab2', '2. Triase Posko'], ['tab3', '3. Katalog & Kanibalisasi']];
+const ROLES = [['donatur', 'Donatur'], ['admin', 'Admin Posko'], ['teknisi', 'Teknisi']];
+const can = (aksi) => ({
+  ajukan: ['donatur', 'admin'], jemput: ['admin'], triase: ['admin'], undo: ['admin'],
+  servis: ['teknisi'], bongkar: ['teknisi'], flush: ['admin']
+}[aksi] || []).includes(role);
+
+/* ---------- util ---------- */
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const jam = () => new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const $ = (id) => document.getElementById(id);
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 2500); }
+const badge = (s) => ({ menunggu: 'bg-slate-200 text-slate-700', donasi: 'bg-emerald-100 text-emerald-700', perbaikan: 'bg-sky-100 text-sky-700', afkir: 'bg-rose-100 text-rose-700' }[s]);
+const g = (n, d = 2) => Number(n).toFixed(d);
+
+/* =====================================================================
+   AKSI
+   ===================================================================== */
+function buatPermintaan(donor, jenis, lokasi) {
+  const r = cariRute(lokasi);
+  pickupQueue.enqueue({ id: seq++, donor, jenis, lokasi, posko: r.posko, km: r.km, jalur: jalurKurir(r), waktu: jam() });
+}
+function ajukanDonasi() {
+  if (!can('ajukan')) return toast('Peran ini tidak bisa mengajukan donasi.');
+  const donor = $('fDonor').value.trim();
+  if (!donor) return toast('Isi nama donatur terlebih dahulu.');
+  buatPermintaan(donor, $('fJenis').value, $('fLokasi').value);
+  $('fDonor').value = '';
+  toast('Permintaan masuk antrean penjemputan.');
+  render();
+}
+function prosesJemput() {                   // Admin: Dequeue -> masuk buffer inventori (Linked List)
+  if (!can('jemput')) return toast('Hanya Admin Posko yang dapat memproses penjemputan.');
+  const d = pickupQueue.dequeue();
+  if (!d) return toast('Antrean penjemputan kosong.');
+  inventory.append({ ...d, status: 'menunggu', tree: TEMPLATES[d.jenis]() });
+  dirty++; toast(`Barang ${d.jenis} dari ${d.donor} tiba di posko.`);
+  render();
+}
+function triase(id, ke) {
+  if (!can('triase')) return;
+  const item = inventory.find(i => i.id === id);
+  if (!item || item.status !== 'menunggu') return;
+  item.status = ke;
+  if (ke === 'perbaikan') serviceQueue.enqueue(item);
+  history.push({ itemId: id, label: `${item.jenis} #${id}`, prev: 'menunggu', next: ke, waktu: jam(), oleh: role });
+  dirty++; render();
+}
+function undo() {                           // Pop riwayat terakhir lalu balikkan statusnya
+  if (!can('undo')) return toast('Hanya Admin Posko yang dapat melakukan Undo.');
+  const rec = history.pop();
+  if (!rec) return toast('Riwayat kosong, tidak ada yang bisa di-undo.');
+  const item = inventory.find(i => i.id === rec.itemId);
+  if (rec.next === 'perbaikan') serviceQueue.removeWhere(i => i.id === rec.itemId);
+  item.status = rec.prev;
+  if (rec.prev === 'perbaikan') serviceQueue.enqueue(item);   // kembali ke ujung antrean servis
+  dirty++; toast(`Undo: ${rec.label} kembali ke "${rec.prev}".`); render();
+}
+function selesaiServisItem(item, ok) {      // dipakai tombol manual & mesin otomatis
+  const ke = ok ? 'donasi' : 'afkir';
+  item.status = ke;
+  history.push({ itemId: item.id, label: `${item.jenis} #${item.id}`, prev: 'perbaikan', next: ke, waktu: jam(), oleh: role });
+  dirty++;
+}
+function selesaiServis(hasil) {             // Teknisi: Dequeue antrean servis
+  if (!can('servis')) return toast('Hanya Teknisi yang mengerjakan antrean servis.');
+  const item = serviceQueue.dequeue();
+  if (!item) return toast('Antrean servis kosong.');
+  selesaiServisItem(item, hasil === 'ok'); render();
+}
+function toggleHidup(id, path) {
+  if (!can('bongkar')) return toast('Hanya Teknisi yang dapat mengisi hasil bongkar.');
+  const item = inventory.find(i => i.id === id);
+  let node = item.tree;
+  path.split('.').slice(1).forEach(i => node = node.children[Number(i)]);
+  node.hidup = !node.hidup; dirty++; render();
+}
+function flushBuffer() {
+  if (!can('flush')) return toast('Hanya Admin Posko yang dapat menyimpan buffer.');
+  try { localStorage.setItem('revolt_inventory', JSON.stringify(inventory.toArray())); } catch (e) { return toast('Penyimpanan gagal.'); }
+  // TODO: ganti dengan fetch() ke backend/database saat integrasi.
+  dirty = 0; toast('Buffer tersimpan (localStorage).'); render();
+}
+function restore() {
+  try {
+    const raw = localStorage.getItem('revolt_inventory'); if (!raw) return false;
+    JSON.parse(raw).forEach(i => {
+      i.tree = TreeNode.from(i.tree); inventory.append(i); seq = Math.max(seq, i.id + 1);
+      if (i.status === 'perbaikan') serviceQueue.enqueue(i);
+    });
+    return inventory.size > 0;
+  } catch (e) { return false; }
+}
+
+/* =====================================================================
+   RENDER
+   ===================================================================== */
+function renderChrome() {
+  $('roleSwitch').innerHTML = ROLES.map(([k, v]) =>
+    `<button onclick="setRole('${k}')" class="px-3 py-1.5 text-sm ${role === k ? 'bg-white text-emerald-800 font-semibold' : 'bg-emerald-600 hover:bg-emerald-500'}">${v}</button>`).join('');
+  $('tabNav').innerHTML = TABS.map(([k, v]) =>
+    `<button onclick="setTab('${k}')" class="px-4 py-2 text-sm rounded-t-lg whitespace-nowrap ${tab === k ? 'bg-slate-50 text-emerald-800 font-semibold' : 'text-emerald-100 hover:bg-emerald-600'}">${v}</button>`).join('');
+  TABS.forEach(([k]) => $(k).classList.toggle('hidden', k !== tab));
+  $('tab2Locked').classList.toggle('hidden', role === 'admin');
+  $('tab2Body').classList.toggle('hidden', role !== 'admin');
+  $('infoAjukan').classList.toggle('hidden', can('ajukan'));
+  $('btnAjukan').classList.toggle('opacity-50', !can('ajukan'));
+  $('btnJemput').classList.toggle('opacity-50', !can('jemput'));
+  $('btnFlush').classList.toggle('opacity-50', !can('flush'));
+}
+function renderRute() {
+  const r = selectedRoute;
+  $('rutePreview').innerHTML = r
+    ? `Posko terdekat: <b>${esc(nama(r.posko))}</b> (${g(r.km, 1)} km)<br><span class="text-xs">Rute kurir: ${jalurKurir(r).map(i => esc(nama(i))).join(' → ')}</span>`
+    : '';
+  const hi = new Set(); const j = r ? r.jalur : [];
+  for (let i = 0; i < j.length - 1; i++) { hi.add(j[i] + '|' + j[i + 1]); hi.add(j[i + 1] + '|' + j[i]); }
+  let s = '<svg viewBox="0 0 700 380" class="w-full">';
+  graph.edges.forEach(e => {
+    const a = graph.meta.get(e.a), b = graph.meta.get(e.b), on = hi.has(e.a + '|' + e.b);
+    s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${on ? '#f59e0b' : '#cbd5e1'}" stroke-width="${on ? 5 : 2}"/>`;
+    s += `<text x="${(a.x + b.x) / 2}" y="${(a.y + b.y) / 2 - 4}" font-size="11" fill="#64748b" text-anchor="middle">${e.km}</text>`;
+  });
+  graph.meta.forEach((m, id) => {
+    const on = j.includes(id);
+    s += `<circle cx="${m.x}" cy="${m.y}" r="${m.posko ? 13 : 9}" fill="${m.posko ? '#059669' : '#94a3b8'}" stroke="${on ? '#f59e0b' : '#fff'}" stroke-width="3"/>`;
+    s += `<text x="${m.x}" y="${m.y + 28}" font-size="11" text-anchor="middle" fill="#334155">${esc(m.nama)}</text>`;
+  });
+  $('graphView').innerHTML = s + '</svg>';
+}
+function renderPickup() {
+  $('pickupCount').textContent = `(${pickupQueue.size} menunggu)`;
+  const arr = pickupQueue.toArray();
+  $('pickupList').innerHTML = arr.length ? arr.map((d, i) => `
+    <div class="flex flex-wrap items-center justify-between gap-2 border rounded-lg px-3 py-2 ${i === 0 ? 'border-sky-400 bg-sky-50' : ''}">
+      <div class="text-sm"><b>#${d.id}</b> ${esc(d.jenis)} — ${esc(d.donor)}, ${esc(nama(d.lokasi))}<br>
+        <span class="text-xs text-slate-500">Posko: ${esc(nama(d.posko))} · ${g(d.km, 1)} km · ${d.waktu}${i === 0 ? ' · <b>berikutnya</b>' : ''}</span></div>
+      <button onclick="lihatRute(${d.id})" class="text-xs text-emerald-700 underline">Lihat rute</button>
+    </div>`).join('') : '<p class="text-sm text-slate-400">Belum ada antrean.</p>';
+}
+function lihatRute(id) {
+  const d = pickupQueue.toArray().find(x => x.id === id); if (!d) return;
+  selectedRoute = cariRute(d.lokasi); renderRute();
+}
+function renderTriase() {
+  const items = inventory.toArray().filter(i => i.status === 'menunggu');
+  $('triaseList').innerHTML = items.length ? items.map(i => `
+    <div class="border rounded-lg p-3">
+      <div class="text-sm mb-2"><b>#${i.id}</b> ${esc(i.jenis)} — ${esc(i.donor)}</div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="triase(${i.id},'donasi')" class="px-3 py-1 rounded bg-emerald-600 text-white text-xs">✔ Barang Bagus (Donasi)</button>
+        <button onclick="triase(${i.id},'perbaikan')" class="px-3 py-1 rounded bg-sky-600 text-white text-xs">🔧 Rusak (Perbaikan)</button>
+        <button onclick="triase(${i.id},'afkir')" class="px-3 py-1 rounded bg-rose-600 text-white text-xs">♻ Afkir (Kanibalisasi)</button>
+      </div>
+    </div>`).join('') : '<p class="text-sm text-slate-400">Tidak ada barang yang menunggu triase. Proses antrean di Tab 1 dulu.</p>';
+  const top = history.peek();
+  $('stackInfo').textContent = `Ukuran stack: ${history.size}${top ? ` · TOP: ${top.label} → ${top.next}` : ''}`;
+  $('historyList').innerHTML = history.size ? history.toArrayTopFirst().map((r, i) => `
+    <li class="border rounded-lg px-3 py-2 ${i === 0 ? 'border-amber-400 bg-amber-50' : ''}">
+      <b>${esc(r.label)}</b>: <span class="px-1.5 rounded ${badge(r.prev)}">${r.prev}</span> → <span class="px-1.5 rounded ${badge(r.next)}">${r.next}</span>
+      <span class="text-xs text-slate-400 ml-1">${r.waktu} · ${r.oleh}</span></li>`).join('') : '<li class="text-slate-400">Belum ada aksi.</li>';
+}
+function renderTree(node, path, item, edit) {
+  const leaf = node.children.length === 0;
+  const label = leaf && edit
+    ? `<label class="cursor-pointer"><input type="checkbox" ${node.hidup ? 'checked' : ''} onchange="toggleHidup(${item.id},'${path}')"> ${esc(node.name)}</label>`
+    : `${esc(node.name)}${leaf && node.hidup ? ' ✅' : ''}`;
+  const kids = node.children.map((c, i) => renderTree(c, path + '.' + i, item, edit)).join('');
+  return `<li class="py-0.5 text-sm">${label} ${leaf ? `<span class="text-xs text-slate-400">${node.berat} g</span>` : ''}${kids ? `<ul class="ml-4 border-l pl-3">${kids}</ul>` : ''}</li>`;
+}
+function renderKatalog() {
+  const all = inventory.toArray();
+  $('bufferInfo').textContent = `${inventory.size} barang di buffer RAM · ${dirty} perubahan belum disimpan`;
+  const donasi = all.filter(i => i.status === 'donasi');
+  $('katalogList').innerHTML = donasi.length ? donasi.map(i => `
+    <div class="border rounded-lg px-3 py-2 text-sm"><b>#${i.id}</b> ${esc(i.jenis)} <span class="text-xs text-slate-500">dari ${esc(i.donor)}</span>
+    <span class="ml-1 px-1.5 rounded text-xs ${badge('donasi')}">${i.terkirim ? 'terkirim ke siswa di ' + esc(i.terkirim) : 'siap disalurkan'}</span></div>`).join('') : '<p class="text-sm text-slate-400">Belum ada barang layak donasi.</p>';
+  const sv = serviceQueue.toArray();
+  $('servisList').innerHTML = (sv.length ? sv.map((i, n) => `
+    <div class="border rounded-lg px-3 py-2 text-sm ${n === 0 ? 'border-sky-400 bg-sky-50' : ''}"><b>#${i.id}</b> ${esc(i.jenis)} <span class="text-xs text-slate-500">${n === 0 ? '· giliran berikutnya' : ''}</span></div>`).join('')
+    : '<p class="text-sm text-slate-400">Antrean servis kosong.</p>')
+    + (sv.length ? `<div class="flex gap-2 pt-2">
+      <button onclick="selesaiServis('ok')" class="px-3 py-1.5 rounded bg-emerald-600 text-white text-xs ${can('servis') ? '' : 'opacity-50'}">Selesai diperbaiki → Donasi</button>
+      <button onclick="selesaiServis('gagal')" class="px-3 py-1.5 rounded bg-rose-600 text-white text-xs ${can('servis') ? '' : 'opacity-50'}">Gagal → Afkir</button></div>` : '');
+  const afkir = all.filter(i => i.status === 'afkir');
+  $('afkirList').innerHTML = afkir.length ? afkir.map(i => {
+    const stat = { calls: 0 }; const r = hitungPotensi(i.tree, stat);
+    return `<div class="border rounded-lg p-4 grid md:grid-cols-2 gap-4">
+      <div><div class="font-medium mb-1">#${i.id} ${esc(i.jenis)} <span class="text-xs text-slate-500">— ${esc(i.donor)}</span></div>
+        <ul>${renderTree(i.tree, '0', i, can('bongkar'))}</ul></div>
+      <div class="text-sm bg-slate-50 rounded-lg p-3 space-y-1">
+        <div class="font-medium">Hasil Perhitungan Rekursif</div>
+        <div>Komponen layak pakai: <b>${r.hidup}</b> (${g(r.beratHidup, 0)} g)</div>
+        <div>Material untuk dilebur: <b>${g(r.beratLebur, 0)} g</b></div>
+        <div>Tembaga: <b>${g(r.tembaga)} g</b> · Perak: <b>${g(r.perak, 3)} g</b> · Emas: <b>${g(r.emas * 1000, 0)} mg</b></div>
+        <div class="text-xs text-slate-400">Fungsi rekursif dipanggil ${stat.calls}× (jumlah node dikunjungi).</div>
+      </div></div>`;
+  }).join('') : '<p class="text-sm text-slate-400">Belum ada barang afkir.</p>';
+}
+function render() { renderChrome(); renderPickup(); renderTriase(); renderKatalog(); }
+function setRole(r) { role = r; if (tab === 'tab2' && r !== 'admin') tab = 'tab1'; render(); }
+function setTab(t) { tab = t; render(); }
+function previewRute() { selectedRoute = cariRute($('fLokasi').value); renderRute(); }
+
+/* =====================================================================
+   BENCHMARK (untuk data Bab Hasil dan Pembahasan)
+   ===================================================================== */
+function jalankanBenchmark() {
+  const n = 20000, hasil = [];
+  const ukur = (nm, fn) => { const t = performance.now(); fn(); hasil.push([nm, performance.now() - t]); };
+  const q = new Queue(), s = new Stack(), l = new LinkedList();
+  ukur(`Queue enqueue ×${n}`, () => { for (let i = 0; i < n; i++) q.enqueue(i); });
+  ukur(`Queue dequeue ×${n}`, () => { for (let i = 0; i < n; i++) q.dequeue(); });
+  ukur(`Stack push ×${n}`, () => { for (let i = 0; i < n; i++) s.push(i); });
+  ukur(`Stack pop ×${n}`, () => { for (let i = 0; i < n; i++) s.pop(); });
+  ukur(`LinkedList append ×${n}`, () => { for (let i = 0; i < n; i++) l.append(i); });
+  ukur(`LinkedList find (worst) ×200`, () => { for (let i = 0; i < 200; i++) l.find(x => x === -1); });
+  let root = T('root'); let cur = root;     // tree "miring" kedalaman n/10 untuk uji rekursif
+  for (let i = 0; i < 2000; i++) { const c = L('n' + i, 1, 0, 0, 0); cur.add(c); const nx = T('b' + i); cur.add(nx); cur = nx; }
+  ukur(`Rekursif pada tree ±4000 node`, () => hitungPotensi(root, { calls: 0 }));
+  ukur(`Dijkstra ×${n} (graf 10 node)`, () => { for (let i = 0; i < n; i++) graph.dijkstra('WY'); });
+  $('benchOut').innerHTML = `<table class="w-full text-xs border mb-2"><tbody>${hasil.map(([a, b]) => `<tr class="border-t"><td class="p-2">${a}</td><td class="p-2 text-right">${g(b)} ms</td></tr>`).join('')}</tbody></table>`;
+}
+
+/* =====================================================================
+   SIMULASI 3D OTOMATIS
+   Isometrik pseudo-3D di Canvas 2D (tanpa library). Seluruh alur berjalan
+   sendiri memakai struktur data yang sama dengan tab lain:
+   Queue (jemput/servis/antar) · Graph+Dijkstra (rute kurir) · Linked List
+   (buffer) · Stack (riwayat triase) · Tree+Rekursif (kanibalisasi).
+   ===================================================================== */
+const cam = { yaw: 0.55, pitch: 0.95, zoom: 1, auto: false };
+const CAM0 = { yaw: 0.55, pitch: 0.95, zoom: 1 };
+const sim = { auto: true, kec: 1, t: 0, spawnIn: 2, flushIn: 25, scanIn: 0, hudIn: 0, last: 0, hover: null,
+  couriers: [], particles: [], log: [], servisJobs: [], ring: {},
+  jadwalTriase: new Map(), jadwalBongkar: new Map(), bongkarSelesai: new Set(),
+  antarQ: new Queue(), antarSet: new Set() };
+const V_KMS = 1.6, MAX_KURIR = 4, MAX_TEKNISI = 2;   // km per detik simulasi, batas kurir & teknisi
+const POSKO_IDS = [...graph.meta].filter(([, m]) => m.posko).map(([id]) => id);
+const NAMA_DONOR = ['Budi', 'Siti', 'Andi', 'Rina', 'Dewi', 'Fajar', 'Nanda', 'Wulan', 'Hendra', 'Putri'];
+const meta = (id) => graph.meta.get(id);
+const kmEdge = (a, b) => graph.adj.get(a).find(e => e.to === b).km;
+const sebagai = (r, fn) => { const lama = role; role = r; try { return fn(); } finally { role = lama; } };
+const acak = (arr) => arr[Math.floor(Math.random() * arr.length)];
+function catat(msg) { sim.log.unshift(`${jam()} ${msg}`); if (sim.log.length > 40) sim.log.pop(); }
+
+/* ---------- dekorasi kota (deterministik, seed tetap) ---------- */
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function jarakKeSegmen(px, py, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y; let t = ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy);
+  t = Math.max(0, Math.min(1, t)); return Math.hypot(px - (a.x + t * dx), py - (a.y + t * dy));
+}
+const decor = [];
+function bangunDekor() {
+  const rnd = mulberry32(7); let tries = 0;
+  while (decor.length < 46 && tries++ < 3000) {
+    const x = -20 + rnd() * 740, y = -20 + rnd() * 420;
+    let ok = true;
+    for (const [, m] of graph.meta) if (Math.hypot(x - m.x, y - m.y) < (m.posko ? 75 : 28)) { ok = false; break; }
+    if (ok) for (const e of graph.edges) if (jarakKeSegmen(x, y, meta(e.a), meta(e.b)) < 18) { ok = false; break; }
+    if (ok) for (const d of decor) if (Math.hypot(x - d.x, y - d.y) < 18) { ok = false; break; }
+    if (!ok) continue;
+    const r = rnd();
+    decor.push(r < 0.55 ? { tipe: 'pohon', x, y, h: 10 + rnd() * 8 }
+      : { tipe: 'gedung', x, y, w: 5 + rnd() * 4, d: 5 + rnd() * 4, h: 10 + rnd() * 22, warna: [[148, 163, 184], [203, 213, 225], [186, 194, 205], [125, 146, 170]][Math.floor(rnd() * 4)] });
+  }
+}
+
+/* ---------- kamera & proyeksi ---------- */
+let cv, cx2, W = 0, H = 0, DPR = 1, SC = 1, CY = 1, SY = 0, SP = 1, CP = 0;
+let ground = [], objs = [], over = [], hitNodes = [], ringkas = {};
+function proj(x, y, z = 0) {
+  const dx = x - 350, dy = y - 190, k = SC * cam.zoom;
+  const xr = dx * CY - dy * SY, yr = dx * SY + dy * CY;
+  return { x: W / 2 + xr * k, y: H / 2 + (yr * SP - z * CP) * k, d: yr };
+}
+const shade = (c, f) => `rgb(${Math.min(255, Math.round(c[0] * f))},${Math.min(255, Math.round(c[1] * f))},${Math.min(255, Math.round(c[2] * f))})`;
+function poly(pts, fill, stroke) {
+  cx2.beginPath(); pts.forEach((p, i) => i ? cx2.lineTo(p.x, p.y) : cx2.moveTo(p.x, p.y)); cx2.closePath();
+  if (fill) { cx2.fillStyle = fill; cx2.fill(); }
+  if (stroke) { cx2.strokeStyle = stroke; cx2.lineWidth = 1; cx2.stroke(); }
+}
+function roundRect(x, y, w, h, r) {
+  cx2.beginPath(); cx2.moveTo(x + r, y); cx2.arcTo(x + w, y, x + w, y + h, r); cx2.arcTo(x + w, y + h, x, y + h, r);
+  cx2.arcTo(x, y + h, x, y, r); cx2.arcTo(x, y, x + w, y, r); cx2.closePath();
+}
+function label(txt, x, y, o = {}) {
+  const sz = o.size || 11; cx2.font = `${o.bold ? '600 ' : ''}${sz}px system-ui, sans-serif`;
+  const w = cx2.measureText(txt).width + 10, h = sz + 7;
+  cx2.fillStyle = o.bg || 'rgba(255,255,255,.88)'; roundRect(x - w / 2, y - h / 2, w, h, 5); cx2.fill();
+  cx2.fillStyle = o.fg || '#1e293b'; cx2.textAlign = 'center'; cx2.textBaseline = 'middle'; cx2.fillText(txt, x, y + 0.5);
+}
+
+/* ---------- primitif 3D: balok & limas, diurutkan dengan painter's algorithm ---------- */
+const NL = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+function addBox(x, y, z0, w, d, h, phi, col, opt = {}) {
+  const cp = Math.cos(phi), sp = Math.sin(phi);
+  const C = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([a, b]) => [x + a * cp - b * sp, y + a * sp + b * cp]);
+  if (!opt.noShadow) ground.push(() => poly(C.map(([px, py]) => proj(px + h * 0.35, py + h * 0.2, 0)), 'rgba(15,23,42,.18)'));
+  objs.push({ d: opt.d !== undefined ? opt.d : proj(x, y, 0).d, f: () => {
+    for (let i = 0; i < 4; i++) {
+      const nx = NL[i][0] * cp - NL[i][1] * sp, ny = NL[i][0] * sp + NL[i][1] * cp;
+      const nyr = nx * SY + ny * CY, nxr = nx * CY - ny * SY;
+      if (nyr <= 0.001) continue;                         // sisi membelakangi kamera
+      const a = C[i], b = C[(i + 1) % 4];
+      poly([proj(a[0], a[1], z0), proj(b[0], b[1], z0), proj(b[0], b[1], z0 + h), proj(a[0], a[1], z0 + h)],
+        shade(col, 0.62 + 0.22 * nyr - 0.18 * nxr), 'rgba(15,23,42,.22)');
+    }
+    poly(C.map(([px, py]) => proj(px, py, z0 + h)), shade(opt.top || col, 1.12), 'rgba(15,23,42,.22)');
+  } });
+}
+function addLimas(x, y, z0, w, d, h, col) {
+  const C = [[x - w, y - d], [x + w, y - d], [x + w, y + d], [x - w, y + d]];
+  objs.push({ d: proj(x, y, 0).d + 0.01, f: () => {
+    const ap = proj(x, y, z0 + h);
+    [0, 1, 2, 3].map(i => ({ i, nyr: NL[i][0] * SY + NL[i][1] * CY, nxr: NL[i][0] * CY - NL[i][1] * SY }))
+      .sort((a, b) => a.nyr - b.nyr).forEach(o => {
+        const a = C[o.i], b = C[(o.i + 1) % 4];
+        poly([proj(a[0], a[1], z0), proj(b[0], b[1], z0), ap], shade(col, 0.6 + 0.25 * o.nyr - 0.2 * o.nxr), 'rgba(15,23,42,.2)');
+      });
+  } });
+}
+
+/* ---------- mesin simulasi otomatis ---------- */
+function mulaiLeg(c, path) {
+  c.path = path; c.seg = 0; c.u = 0; c.kms = path.slice(1).map((id, i) => kmEdge(path[i], id));
+  const a = meta(path[0]); c.x = a.x; c.y = a.y;
+  if (path.length > 1) { const b = meta(path[1]); c.heading = Math.atan2(b.y - a.y, b.x - a.x); }
+}
+function jalan(c, sdt) {                    // gerakkan kurir sepanjang jalur; true bila tiba
+  let sisa = V_KMS * sdt;
+  while (sisa > 0 && c.seg < c.path.length - 1) {
+    const rem = (1 - c.u) * c.kms[c.seg];
+    if (sisa >= rem) { sisa -= rem; c.seg++; c.u = 0; } else { c.u += sisa / c.kms[c.seg]; sisa = 0; }
+  }
+  if (c.seg >= c.path.length - 1) { const m = meta(c.path[c.path.length - 1]); c.x = m.x; c.y = m.y; return true; }
+  const a = meta(c.path[c.seg]), b = meta(c.path[c.seg + 1]);
+  c.x = a.x + (b.x - a.x) * c.u; c.y = a.y + (b.y - a.y) * c.u; c.heading = Math.atan2(b.y - a.y, b.x - a.x);
+  return false;
+}
+function buatKurir(tipe, item, path, dest) {
+  const c = { tipe, item, dest, fase: 'pergi', paket: tipe === 'antar', wait: 0, rute: path, x: 0, y: 0, heading: 0 };
+  mulaiLeg(c, path); return c;
+}
+function sparkle(x, y, col, n = 14) {
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 10 + Math.random() * 25;
+    sim.particles.push({ x, y, z: 10, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 20 + Math.random() * 30, life: 1.2, max: 1.2, col }); }
+}
+function tibaDiPosko(d) {                   // paket sampai: masuk buffer Linked List
+  inventory.append({ ...d, status: 'menunggu', tree: TEMPLATES[d.jenis]() }); dirty++;
+  catat(`🏢 #${d.id} ${d.jenis} tiba di ${nama(d.posko)}`); render();
+}
+function updateKurir(c, sdt) {              // true = kurir selesai & dihapus
+  if (c.fase === 'ambil' || c.fase === 'serah') {
+    c.wait -= sdt; if (c.wait > 0) return false;
+    c.paket = c.fase === 'ambil'; c.fase = 'pulang'; mulaiLeg(c, [...c.rute].reverse()); return false;
+  }
+  if (!jalan(c, sdt)) return false;
+  if (c.fase === 'pergi') {
+    const m = meta(c.path[c.path.length - 1]);
+    if (c.tipe === 'jemput') { c.fase = 'ambil'; c.wait = 0.9; sparkle(m.x, m.y, '#38bdf8', 10); catat(`📦 Paket #${c.item.id} diambil di ${nama(c.item.lokasi)}`); }
+    else {
+      c.fase = 'serah'; c.wait = 1.0; sparkle(m.x, m.y, '#34d399', 22);
+      if (c.item.status === 'donasi') { c.item.terkirim = nama(c.dest); dirty++; }
+      catat(`🎁 ${c.item.jenis} #${c.item.id} diserahkan ke siswa di ${nama(c.dest)}`); render();
+    }
+    return false;
+  }
+  if (c.tipe === 'jemput') tibaDiPosko(c.item);
+  return true;
+}
+function dispatchKurir() {
+  while (sim.couriers.length < MAX_KURIR) {
+    if (pickupQueue.size > 0 && sim.couriers.filter(c => c.tipe === 'jemput').length < 3) {
+      const d = pickupQueue.dequeue();      // Queue FCFS: kepala antrean berangkat lebih dulu
+      sim.couriers.push(buatKurir('jemput', d, d.jalur));
+      catat(`🚐 Kurir ${nama(d.posko)} jemput #${d.id} (${g(d.km, 1)} km, Dijkstra)`); continue;
+    }
+    let it = null;
+    while (sim.antarQ.size > 0) { const k = sim.antarQ.dequeue(); if (k.status === 'donasi' && !k.terkirim) { it = k; break; } sim.antarSet.delete(k.id); }
+    if (!it) break;
+    const areas = [...graph.meta].filter(([, m]) => !m.posko).map(([id]) => id), dest = acak(areas);
+    const { prev } = graph.dijkstra(it.posko);
+    sim.couriers.push(buatKurir('antar', it, graph.pathTo(prev, dest), dest));
+    catat(`🚚 Kurir ${nama(it.posko)} antar #${it.id} ke ${nama(dest)}`);
+  }
+}
+function setHidupAcak(n) { if (!n.children.length) n.hidup = Math.random() < 0.4; else n.children.forEach(setHidupAcak); }  // rekursif
+function pindaiInventori() {                // 4×/detik: jadwalkan triase, bongkar, antar
+  inventory.toArray().forEach(i => {
+    if (i.status === 'menunggu' && !sim.jadwalTriase.has(i.id)) sim.jadwalTriase.set(i.id, sim.t + 2.5 + Math.random() * 1.5);
+    if (i.status === 'afkir' && !sim.bongkarSelesai.has(i.id) && !sim.jadwalBongkar.has(i.id)) sim.jadwalBongkar.set(i.id, sim.t + 2.5);
+    if (i.status === 'donasi' && !i.terkirim && !sim.antarSet.has(i.id)) { sim.antarSet.add(i.id); sim.antarQ.enqueue(i); }
+    if (i.status !== 'donasi') sim.antarSet.delete(i.id);
+  });
+  for (const [id, at] of sim.jadwalTriase) {
+    if (sim.t < at) continue; sim.jadwalTriase.delete(id);
+    const it = inventory.find(x => x.id === id); if (!it || it.status !== 'menunggu') continue;
+    const r = Math.random(), ke = r < 0.4 ? 'donasi' : r < 0.7 ? 'perbaikan' : 'afkir';
+    sebagai('admin', () => triase(id, ke)); catat(`🔍 Triase #${id} ${it.jenis} → ${ke}`);
+  }
+  for (const [id, at] of sim.jadwalBongkar) {
+    if (sim.t < at) continue; sim.jadwalBongkar.delete(id);
+    const it = inventory.find(x => x.id === id); if (!it || it.status !== 'afkir') continue;
+    setHidupAcak(it.tree); sim.bongkarSelesai.add(id); dirty++;
+    const st = { calls: 0 }, r = hitungPotensi(it.tree, st);
+    sim.ring[it.posko] = { tipe: 'bongkar', until: sim.t + 2.5 };
+    const m = meta(it.posko); sparkle(m.x, m.y, '#fbbf24', 18);
+    catat(`♻ Bongkar #${id}: ${r.hidup} komponen hidup, ${g(r.tembaga, 1)} g Cu (rekursif ${st.calls}×)`); render();
+  }
+}
+function prosesTeknisi() {
+  while (sim.servisJobs.length < MAX_TEKNISI && serviceQueue.size > 0) {
+    const it = serviceQueue.dequeue(), dur = 4 + Math.random() * 2;
+    sim.servisJobs.push({ item: it, until: sim.t + dur }); sim.ring[it.posko] = { tipe: 'servis', until: sim.t + dur };
+    catat(`🔧 Teknisi mulai servis #${it.id} ${it.jenis}`);
+  }
+  for (let i = sim.servisJobs.length - 1; i >= 0; i--) {
+    const j = sim.servisJobs[i]; if (sim.t < j.until) continue;
+    sim.servisJobs.splice(i, 1); if (j.item.status !== 'perbaikan') continue;
+    const ok = Math.random() < 0.7;
+    sebagai('teknisi', () => selesaiServisItem(j.item, ok));
+    catat(ok ? `✅ #${j.item.id} berhasil diperbaiki → donasi` : `❌ #${j.item.id} gagal diperbaiki → afkir`); render();
+  }
+}
+function spawnAcak(otomatis) {
+  if (otomatis !== true && !can('ajukan')) return toast('Peran ini tidak bisa mengajukan donasi.');
+  const areas = [...graph.meta].filter(([, m]) => !m.posko).map(([id]) => id);
+  const donor = acak(NAMA_DONOR), jenis = acak(Object.keys(TEMPLATES)), lokasi = acak(areas);
+  buatPermintaan(donor, jenis, lokasi); catat(`📥 ${donor} ajukan donasi ${jenis} (${nama(lokasi)})`); render();
+}
+function tickSim(dt) {
+  if (cam.auto) cam.yaw += dt * 0.12;
+  if (!sim.auto) return;
+  const sdt = dt * sim.kec; sim.t += sdt;
+  sim.spawnIn -= sdt; if (sim.spawnIn <= 0) { sim.spawnIn = 4 + Math.random() * 4; if (pickupQueue.size < 5) spawnAcak(true); }
+  dispatchKurir();
+  for (let i = sim.couriers.length - 1; i >= 0; i--) if (updateKurir(sim.couriers[i], sdt)) sim.couriers.splice(i, 1);
+  sim.scanIn -= sdt; if (sim.scanIn <= 0) { sim.scanIn = 0.25; pindaiInventori(); prosesTeknisi(); }
+  sim.flushIn -= sdt;
+  if (sim.flushIn <= 0) { sim.flushIn = 25; if (dirty > 0) { try { localStorage.setItem('revolt_inventory', JSON.stringify(inventory.toArray())); dirty = 0; catat('💾 Buffer disimpan otomatis'); } catch (e) {} } }
+  for (let i = sim.particles.length - 1; i >= 0; i--) {
+    const p = sim.particles[i]; p.x += p.vx * sdt; p.y += p.vy * sdt; p.z += p.vz * sdt; p.vz -= 60 * sdt; p.life -= sdt;
+    if (p.life <= 0 || p.z < 0) sim.particles.splice(i, 1);
+  }
+}
+
+/* ---------- membangun & menggambar scene ---------- */
+const WARNA_RUMAH = [[254, 243, 199], [254, 215, 170], [224, 231, 255], [252, 231, 243], [220, 252, 231]];
+const WARNA_STATUS = { menunggu: [148, 163, 184], perbaikan: [56, 189, 248], afkir: [244, 63, 94], donasi: [52, 211, 153] };
+function bangunScene(t) {
+  const k = SC * cam.zoom;
+  // tanah + papan dasar + grid
+  ground.push(() => {
+    const A = [[-40, -40], [740, -40], [740, 420], [-40, 420]];
+    for (let i = 0; i < 4; i++) {
+      if (NL[i][0] * SY + NL[i][1] * CY <= 0.001) continue;
+      const a = A[i], b = A[(i + 1) % 4];
+      poly([proj(a[0], a[1], 0), proj(b[0], b[1], 0), proj(b[0], b[1], -10), proj(a[0], a[1], -10)], '#78716c');
+    }
+    poly(A.map(p => proj(p[0], p[1], 0)), '#bbf7d0');
+    cx2.strokeStyle = 'rgba(16,185,129,.18)'; cx2.lineWidth = 1; cx2.beginPath();
+    for (let x = -40; x <= 740; x += 50) { const a = proj(x, -40), b = proj(x, 420); cx2.moveTo(a.x, a.y); cx2.lineTo(b.x, b.y); }
+    for (let y = -40; y <= 420; y += 50) { const a = proj(-40, y), b = proj(740, y); cx2.moveTo(a.x, a.y); cx2.lineTo(b.x, b.y); }
+    cx2.stroke();
+  });
+  // jalan (edge graph)
+  ground.push(() => {
+    graph.edges.forEach(e => {
+      const a = meta(e.a), b = meta(e.b), dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), nx = -dy / len * 6, ny = dx / len * 6;
+      poly([proj(a.x + nx, a.y + ny), proj(b.x + nx, b.y + ny), proj(b.x - nx, b.y - ny), proj(a.x - nx, a.y - ny)], '#64748b');
+    });
+    graph.meta.forEach(m => { const pts = []; for (let i = 0; i < 12; i++) pts.push(proj(m.x + Math.cos(i * 0.5236) * 8, m.y + Math.sin(i * 0.5236) * 8)); poly(pts, '#64748b'); });
+    cx2.setLineDash([6, 6]); cx2.strokeStyle = 'rgba(255,255,255,.55)'; cx2.lineWidth = 1.5; cx2.beginPath();
+    graph.edges.forEach(e => { const a = proj(meta(e.a).x, meta(e.a).y), b = proj(meta(e.b).x, meta(e.b).y); cx2.moveTo(a.x, a.y); cx2.lineTo(b.x, b.y); });
+    cx2.stroke(); cx2.setLineDash([]);
+  });
+  // rute rencana (antrean jemput) & rute kurir aktif
+  ground.push(() => {
+    const garis = (ids, warna, lw, dash) => {
+      cx2.beginPath(); ids.forEach((id, i) => { const p = proj(meta(id).x, meta(id).y, 0.5); i ? cx2.lineTo(p.x, p.y) : cx2.moveTo(p.x, p.y); });
+      cx2.setLineDash(dash); cx2.strokeStyle = warna; cx2.lineWidth = lw; cx2.lineJoin = 'round'; cx2.stroke(); cx2.setLineDash([]);
+    };
+    pickupQueue.toArray().forEach(d => garis(d.jalur, 'rgba(239,68,68,.55)', Math.max(2, 2.5 * k), [4, 5]));
+    sim.couriers.forEach(c => garis(c.rute, c.tipe === 'jemput' ? 'rgba(14,165,233,.6)' : 'rgba(245,158,11,.7)', Math.max(3, 6 * k), []));
+  });
+  // cincin aktivitas teknisi di posko
+  ground.push(() => {
+    for (const id in sim.ring) {
+      const r = sim.ring[id]; if (sim.t >= r.until) { delete sim.ring[id]; continue; }
+      const m = meta(id), pts = []; for (let i = 0; i < 40; i++) pts.push(proj(m.x + Math.cos(i * 0.157) * 34, m.y + Math.sin(i * 0.157) * 34, 0.6));
+      cx2.beginPath(); pts.forEach((p, i) => i ? cx2.lineTo(p.x, p.y) : cx2.moveTo(p.x, p.y)); cx2.closePath();
+      cx2.setLineDash([9, 7]); cx2.lineDashOffset = -t * 40; cx2.strokeStyle = r.tipe === 'servis' ? '#0ea5e9' : '#f59e0b'; cx2.lineWidth = 3; cx2.stroke(); cx2.setLineDash([]); cx2.lineDashOffset = 0;
+    }
+  });
+  // dekorasi
+  decor.forEach(d => {
+    if (d.tipe === 'pohon') { addBox(d.x, d.y, 0, 1.2, 1.2, d.h * 0.4, 0, [120, 84, 50]); addLimas(d.x, d.y, d.h * 0.3, 5, 5, d.h * 0.55, [34, 139, 84]); addLimas(d.x, d.y, d.h * 0.6, 3.6, 3.6, d.h * 0.5, [22, 163, 74]); }
+    else addBox(d.x, d.y, 0, d.w, d.d, d.h, 0, d.warna);
+  });
+  // rumah donatur & posko
+  let ni = 0; ringkas = {};
+  graph.meta.forEach((m, id) => {
+    if (m.posko) {
+      addBox(m.x, m.y, 0, 17, 13, 22, 0, [16, 185, 129]); addBox(m.x, m.y, 22, 18, 14, 2.2, 0, [5, 150, 105], { noShadow: true });
+      addBox(m.x - 21, m.y + 2, 0, 5, 8, 10, 0, [110, 231, 183]);
+      const p = proj(m.x, m.y, 40); hitNodes.push({ id, x: p.x, y: p.y + 14, r: 30 });
+      over.push(() => label('⚡ ' + m.nama, p.x, p.y, { bold: true, bg: 'rgba(5,150,105,.92)', fg: '#fff' }));
+    } else {
+      addBox(m.x, m.y, 0, 10, 10, 14, 0, WARNA_RUMAH[ni++ % WARNA_RUMAH.length]); addLimas(m.x, m.y, 14, 12.5, 12.5, 10, [200, 80, 60]);
+      const p = proj(m.x, m.y, 0); hitNodes.push({ id, x: p.x, y: p.y - 8, r: 20 });
+      over.push(() => label(m.nama, p.x, p.y + 20, { size: 10 }));
+    }
+  });
+  // peti barang di tiap posko (jumlah per status = isi buffer Linked List)
+  POSKO_IDS.forEach(id => ringkas[id] = { menunggu: 0, perbaikan: 0, afkir: 0, donasi: 0 });
+  inventory.toArray().forEach(i => { if (ringkas[i.posko] && !(i.status === 'donasi' && i.terkirim)) ringkas[i.posko][i.status]++; });
+  POSKO_IDS.forEach(id => {
+    const m = meta(id);
+    ['menunggu', 'perbaikan', 'afkir', 'donasi'].forEach((st, r) => {
+      const n = ringkas[id][st];
+      for (let q = 0; q < Math.min(n, 8); q++) addBox(m.x + 26 + (q % 4) * 7, m.y + 6 + r * 7.5, (q >> 2) * 3.4, 2.8, 2.8, 3.2, 0, WARNA_STATUS[st]);
+      if (n > 0) { const p = proj(m.x + 26 + 4 * 7 + 3, m.y + 6 + r * 7.5, 0); over.push(() => label(String(n), p.x, p.y, { size: 9, bg: shade(WARNA_STATUS[st], 1), fg: '#fff' })); }
+    });
+  });
+  // kurir (van)
+  sim.couriers.forEach(c => {
+    const cp = Math.cos(c.heading), sp = Math.sin(c.heading), col = c.tipe === 'jemput' ? [14, 165, 233] : [245, 158, 11], d = proj(c.x, c.y, 0).d + 0.5;
+    addBox(c.x, c.y, 1, 8, 4.4, 6.5, c.heading, col, { d });
+    addBox(c.x + cp * 10.8, c.y + sp * 10.8, 1, 3.2, 4.2, 4.6, c.heading, [226, 232, 240], { d });
+    if (c.paket) addBox(c.x - cp * 1.5, c.y - sp * 1.5, 7.5, 3.6, 3.4, 4.2, c.heading, [180, 118, 60], { d: d + 0.01, noShadow: true });
+    const p = proj(c.x, c.y, 18); over.push(() => label(`${c.tipe === 'jemput' ? 'Jemput' : 'Antar'} #${c.item.id}`, p.x, p.y, { size: 10, bg: shade(col, 1), fg: '#fff' }));
+    if (c.tipe === 'jemput' && (c.fase === 'pergi' || c.fase === 'ambil')) {
+      const m = meta(c.rute[c.rute.length - 1]), q = proj(m.x, m.y, 0), pul = 12 + 4 * Math.sin(t * 6);
+      over.push(() => { cx2.beginPath(); cx2.ellipse(q.x, q.y, pul * 1.6, pul * 0.8, 0, 0, 6.283); cx2.strokeStyle = 'rgba(14,165,233,.8)'; cx2.lineWidth = 3; cx2.stroke(); });
+    }
+  });
+  // pin permintaan jemput bernomor sesuai urutan Queue
+  const perNode = {};
+  pickupQueue.toArray().forEach((d, i) => {
+    const n = perNode[d.lokasi] = (perNode[d.lokasi] || 0) + 1, m = meta(d.lokasi), p = proj(m.x, m.y, 30);
+    over.push(() => {
+      const pul = 1 + 0.12 * Math.sin(t * 5 + i), x = p.x + (n - 1) * 20, y = p.y - 6;
+      cx2.beginPath(); cx2.moveTo(x - 5, y + 6); cx2.lineTo(x + 5, y + 6); cx2.lineTo(x, y + 16); cx2.fillStyle = '#ef4444'; cx2.fill();
+      cx2.beginPath(); cx2.arc(x, y, 9 * pul, 0, 6.283); cx2.fillStyle = '#ef4444'; cx2.fill(); cx2.strokeStyle = '#fff'; cx2.lineWidth = 2; cx2.stroke();
+      cx2.fillStyle = '#fff'; cx2.font = '700 11px system-ui'; cx2.textAlign = 'center'; cx2.textBaseline = 'middle'; cx2.fillText(String(i + 1), x, y + 0.5);
+    });
+  });
+  // gelembung status teknisi
+  for (const id in sim.ring) { const r = sim.ring[id], m = meta(id), p = proj(m.x, m.y, 52);
+    over.push(() => label(r.tipe === 'servis' ? '⚙ Servis…' : '🔧 Bongkar (rekursif)…', p.x, p.y, { size: 10, bg: r.tipe === 'servis' ? '#0ea5e9' : '#f59e0b', fg: '#fff' })); }
+  // label jarak (km) pada tiap edge
+  graph.edges.forEach(e => { const a = meta(e.a), b = meta(e.b), p = proj((a.x + b.x) / 2, (a.y + b.y) / 2, 1); over.push(() => label(String(e.km), p.x, p.y, { size: 9, bg: 'rgba(51,65,85,.7)', fg: '#f8fafc' })); });
+  // partikel
+  sim.particles.forEach(pt => { const p = proj(pt.x, pt.y, pt.z); over.push(() => { cx2.globalAlpha = Math.max(0, pt.life / pt.max); cx2.beginPath(); cx2.arc(p.x, p.y, 3, 0, 6.283); cx2.fillStyle = pt.col; cx2.fill(); cx2.globalAlpha = 1; }); });
+  // tooltip hover
+  if (sim.hover) {
+    const h = hitNodes.find(n => n.id === sim.hover), m = meta(sim.hover);
+    if (h) { const r = ringkas[sim.hover];
+      const txt = m.posko ? `${m.nama}: ${r.menunggu} menunggu · ${r.perbaikan} servis · ${r.afkir} afkir · ${r.donasi} siap antar` : `Klik: ajukan donasi dari ${m.nama}`;
+      over.push(() => label(txt, h.x, h.y - 46, { size: 11, bg: 'rgba(15,23,42,.9)', fg: '#fff' })); }
+  }
+}
+function gambar(t) {
+  CY = Math.cos(cam.yaw); SY = Math.sin(cam.yaw); SP = Math.sin(cam.pitch); CP = Math.cos(cam.pitch);
+  cx2.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const gr = cx2.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#e0f2fe'); gr.addColorStop(1, '#ecfdf5');
+  cx2.fillStyle = gr; cx2.fillRect(0, 0, W, H);
+  ground = []; objs = []; over = []; hitNodes = [];
+  bangunScene(t);
+  ground.forEach(f => f()); objs.sort((a, b) => a.d - b.d).forEach(o => o.f()); over.forEach(f => f());
+}
+
+/* ---------- HUD, kontrol & input ---------- */
+function renderSimChrome() {
+  $('btnAuto').textContent = sim.auto ? '⏸ Jeda Otomatis' : '▶ Jalankan Otomatis';
+  $('btnAuto').className = 'px-3 py-1.5 rounded-lg text-white font-medium ' + (sim.auto ? 'bg-amber-500' : 'bg-emerald-600');
+  $('kecBtns').innerHTML = [1, 2, 4].map(k => `<button onclick="setKec(${k})" class="px-3 py-1.5 ${sim.kec === k ? 'bg-slate-800 text-white' : 'bg-white'}">${k}×</button>`).join('');
+}
+function toggleAuto() { sim.auto = !sim.auto; renderSimChrome(); toast(sim.auto ? 'Simulasi berjalan otomatis.' : 'Simulasi dijeda.'); }
+function setKec(k) { sim.kec = k; renderSimChrome(); }
+function camRotate(d) { cam.yaw += d; }
+function camReset() { Object.assign(cam, CAM0); $('chkPutar').checked = false; cam.auto = false; }
+function renderHud() {
+  const all = inventory.toArray(), cnt = (s) => all.filter(i => i.status === s).length, st = { calls: 0 };
+  let tot = kosong(); all.filter(i => i.status === 'afkir').forEach(i => { tot = gabung(tot, hitungPotensi(i.tree, st)); });
+  const baris = (a, b, c) => `<div class="flex justify-between gap-2"><span class="text-slate-500">${a}</span><span class="text-right"><b>${b}</b>${c ? `<span class="text-xs text-slate-400"> ${c}</span>` : ''}</span></div>`;
+  const top = history.peek();
+  $('simHud').innerHTML = [
+    baris('Queue jemput', pickupQueue.size, 'FCFS'), baris('Queue servis', serviceQueue.size + sim.servisJobs.length, `${sim.servisJobs.length} dikerjakan`),
+    baris('Queue antar donasi', sim.antarQ.size, ''), baris('Stack riwayat', history.size, top ? `top #${top.itemId}→${top.next}` : ''),
+    baris('Linked List buffer', inventory.size, `${dirty} belum disimpan`),
+    '<hr class="my-1">',
+    baris('Menunggu triase', cnt('menunggu')), baris('Siap donasi', cnt('donasi') - all.filter(i => i.terkirim && i.status === 'donasi').length),
+    baris('Terkirim ke siswa', all.filter(i => i.terkirim && i.status === 'donasi').length), baris('Diperbaiki', cnt('perbaikan')), baris('Afkir', cnt('afkir')),
+    '<hr class="my-1">',
+    baris('Graph', `${graph.meta.size} node`, `${graph.edges.length} edge`), baris('Kurir aktif', sim.couriers.length, `maks ${MAX_KURIR}`),
+    baris('Rekursif (afkir)', `${tot.hidup} komp. hidup`, `${st.calls} panggilan`),
+    baris('Logam dilebur', `${g(tot.tembaga, 1)} g Cu`, `${g(tot.emas * 1000, 0)} mg Au`)
+  ].join('');
+  $('simLog').innerHTML = sim.log.length ? sim.log.map(l => `<li class="border-b border-slate-100 pb-1">${esc(l)}</li>`).join('') : '<li class="text-slate-400">Menunggu kejadian…</li>';
+}
+function ukurCanvas() {
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return false;
+  const dpr = window.devicePixelRatio || 1;
+  if (w !== W || h !== H || dpr !== DPR) { W = w; H = h; DPR = dpr; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); SC = Math.min(W / 900, H / 730); }
+  return true;
+}
+function cariNode(mx, my) { let best = null, bd = 1e9; hitNodes.forEach(h => { const d = Math.hypot(h.x - mx, h.y - my); if (d < h.r && d < bd) { bd = d; best = h.id; } }); return best; }
+function klikNode(id) {
+  if (meta(id).posko) return toast(`${meta(id).nama}: ${ringkas[id].menunggu} menunggu triase, ${ringkas[id].perbaikan} servis, ${ringkas[id].afkir} afkir, ${ringkas[id].donasi} siap antar.`);
+  if (!can('ajukan')) return toast('Peran ini tidak bisa mengajukan donasi.');
+  const donor = acak(NAMA_DONOR), jenis = acak(Object.keys(TEMPLATES));
+  buatPermintaan(donor, jenis, id); catat(`📥 ${donor} ajukan donasi ${jenis} (${nama(id)})`); render();
+}
+function simInit() {
+  cv = $('simCanvas'); cx2 = cv.getContext('2d'); bangunDekor(); renderSimChrome();
+  $('simLegend').innerHTML = [['#0ea5e9', 'Kurir jemput'], ['#f59e0b', 'Kurir antar donasi'], ['#ef4444', 'Pin = urutan Queue jemput'], ['#94a3b8', 'Menunggu triase'],
+    ['#38bdf8', 'Servis'], ['#f43f5e', 'Afkir'], ['#34d399', 'Siap donasi']]
+    .map(([c, tx]) => `<span class="flex items-center gap-1"><i class="inline-block w-3 h-3 rounded-sm" style="background:${c}"></i>${tx}</span>`).join('')
+    + '<span class="text-slate-400">· 4 baris peti di samping posko: menunggu / servis / afkir / donasi</span>';
+  let drag = null;
+  const posisi = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); const [mx, my] = posisi(e); sim.hover = cariNode(mx, my); drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch, moved: false }; });
+  cv.addEventListener('pointermove', e => {
+    const [mx, my] = posisi(e);
+    if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
+      if (drag.moved) { cam.yaw = drag.yaw + dx * 0.008; cam.pitch = Math.max(0.35, Math.min(1.3, drag.pitch + dy * 0.006)); sim.hover = null; return; }
+    }
+    sim.hover = cariNode(mx, my); cv.style.cursor = sim.hover ? 'pointer' : 'grab';
+  });
+  cv.addEventListener('pointerup', () => { if (drag && !drag.moved && sim.hover) klikNode(sim.hover); drag = null; });
+  cv.addEventListener('pointerleave', () => { if (!drag) sim.hover = null; });
+  cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = Math.max(0.6, Math.min(2.2, cam.zoom * Math.exp(-e.deltaY * 0.001))); }, { passive: false });
+  const frame = (ts) => {
+    requestAnimationFrame(frame);
+    if (!sim.last) sim.last = ts;
+    const dt = Math.min(0.05, (ts - sim.last) / 1000); sim.last = ts;
+    tickSim(dt);
+    if (tab === 'tab0' && ukurCanvas()) {
+      gambar(ts / 1000);
+      sim.hudIn -= dt; if (sim.hudIn <= 0) { sim.hudIn = 0.3; renderHud(); }
+    }
+  };
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   INISIALISASI
+   ===================================================================== */
+$('fJenis').innerHTML = Object.keys(TEMPLATES).map(k => `<option>${k}</option>`).join('');
+$('fLokasi').innerHTML = [...graph.meta].filter(([, m]) => !m.posko).map(([id, m]) => `<option value="${id}">${m.nama}</option>`).join('');
+if (!restore()) {                           // data contoh agar demo langsung terlihat
+  buatPermintaan('Budi Santoso', 'Laptop', 'WY');
+  buatPermintaan('Siti Rahma', 'Smartphone', 'SK');
+  buatPermintaan('Andi Wijaya', 'PC Desktop', 'GY');
+}
+previewRute(); renderRute(); render(); simInit();
+</script>
+</body>
+</html>
