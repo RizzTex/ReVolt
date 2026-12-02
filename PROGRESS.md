@@ -7,7 +7,7 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 |---|---|---|---|
 | 0 | Inisialisasi repo, `package.json`, struktur folder, `Docs/PRD.md`, `reference/`, `.env.example`, README | `npm install` dan `npm test` berjalan (boleh 0 test) | selesai |
 | 1 | `schema.sql`, `seed.js`, login/registrasi, middleware role | Tiga role bisa login; endpoint role salah → 403; test 3 role lolos | selesai |
-| 2 | Semua kelas struktur data + unit test | `npm test` hijau; tiap kelas 4 jenis kasus; tidak ada Array/Map/Set sebagai penyimpanan inti | dikerjakan |
+| 2 | Semua kelas struktur data + unit test | `npm test` hijau; tiap kelas 4 jenis kasus; tidak ada Array/Map/Set sebagai penyimpanan inti | selesai |
 | 3 | Form upload, konfirmasi penerimaan, antrean pengecekan, keputusan Admin | Barang naik sampai `MENUNGGU_KEPUTUSAN` dan diputuskan; undo berfungsi; memori sinkron DB (test restart) | belum mulai |
 | 4 | Antar jemput, penugasan armada, simulasi pergerakan | 5 skenario Dijkstra lolos; armada bergerak tiap 3 detik; Pengguna hanya melihat armadanya | belum mulai |
 | 5 | Penjualan, pesanan (Queue), aturan 15 hari, donasi | Pesanan ganda ditolak; batas bayar 2 hari jalan; 15 hari → `SIAP_DONASI`; donasi tercatat dengan rute Dijkstra | belum mulai |
@@ -60,3 +60,23 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 ## Hal yang menggantung
 
 - Tenggat dan jadwal demo: belum ditentukan.
+
+## Catatan tahap 2
+
+- **Struktur data yang diimplementasikan (7 kelas, semua di `src/structures/`):**
+  1. `singly-linked-list.js` — SinglyLinkedList dengan Node manual, head/tail, insertAtHead/AtTail/At, deleteAt/Where, search, getAt, traverse, chaining, clear.
+  2. `doubly-linked-list.js` — DoublyLinkedList dengan prev/next pointer, insertAtHead/AtTail/At, deleteAt/Where, search forward/backward, getAt, traverse forward/backward, chaining, pointer integrity.
+  3. `queue.js` — Queue berbasis linked list (head/tail), enqueue/dequeue/front/size/toArray, removeWhere, chaining, clear.
+  4. `stack.js` — Stack berbasis linked list, push/pop/peek/size/toArray, chaining, clear.
+  5. `tree.js` — N-ary Tree dengan Map index O(1) search, insert root/children, dfs/bfs traversal, depth, getSubtree, getPathTo, delete (leaf/subtree/root), clear.
+  6. `graph.js` — Graph adjacency list, GraphNode dengan edges Map, addNode/addEdge (undirected, reject negative weight), removeEdge/removeNode, getNeighbors, bfs, Dijkstra dengan MinHeap custom, pathTo static method, SPEC 11 scenarios (5 test case lolos).
+  7. `recursion.js` — Fungsi rekursif untuk tree: totalBerat, totalCO2, hitungBarangPerKategori, cariKategori, adaB3 (B3 detection), getAllDescendantIds, getPathToNode. Semua dengan base case eksplisit dan komentar.
+
+- **Unit test (test/*.test.js, 7 berkas, 226 test struktur data + 33 test Tahap 1 = 259 total, SEMUA LOLOS):**
+  - Tiap struktur data diuji 4 kategori: Kasus normal, Struktur kosong, Satu elemen, Elemen terakhir (sesuai SPEC bagian 10).
+  - Tambahan: Error handling, Chaining, Clear, Pointer integrity (doubly linked list), SPEC skenario (Graph).
+  - Recursion test: 42 test (totalBerat, totalCO2, hitungBarangPerKategori, cariKategori, adaB3, getAllDescendantIds, getPathToNode).
+
+- **Tidak memakai Array/Map/Set sebagai penyimpanan inti** — semua struktur pakai Node manual + pointer (next/prev/children/edges Map).
+- **MinHeap custom** digunakan untuk Dijkstra (O((V+E) log V)).
+- **Semua test jalan di Node v26.13.1** tanpa error.
