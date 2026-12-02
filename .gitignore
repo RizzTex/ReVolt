@@ -1,0 +1,23 @@
+# Dependensi
+node_modules/
+
+# Environment & rahasia
+.env
+.env.local
+.env.*.local
+
+# Database SQLite (skema ada di db/schema.sql, data tidak di-commit)
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+
+# Isi folder uploads (hanya penanda folder yang di-commit)
+uploads/*
+!uploads/.gitkeep
+
+# Sampah editor/OS
+.DS_Store
+*.log
+.idea/
+.vscode/
