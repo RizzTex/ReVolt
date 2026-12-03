@@ -272,7 +272,7 @@ export class Graph {
 
   /**
    * Dijkstra's algorithm from start node. O((V + E) log V).
-   * Returns { dist: Map<id, distance>, prev: Map<id, previousNodeId> }
+   * Returns { dist: Object<id, distance>, prev: Object<id, previousNodeId> }
    * Uses custom MinHeap.
    */
   dijkstra(startId) {
@@ -281,14 +281,25 @@ export class Graph {
       throw new Error(`Start node not found: ${startId}`);
     }
 
-    const dist = new Map();
-    const prev = new Map();
+    // Store the startId for later use by pathTo instance method
+    this._lastDijkstraStartId = startId;
+
+    const dist = Object.create(null);
+    const prev = Object.create(null);
     const heap = new MinHeap();
 
     // Initialize distances
     for (const [id] of this.nodes) {
-      dist.set(id, id === startId ? 0 : Infinity);
+      dist[id] = id === startId ? 0 : Infinity;
     }
+
+    // Add .get method to dist (non-enumerable) for Map-like API
+    Object.defineProperty(dist, 'get', {
+      value: function(key) { return this[key]; },
+      writable: false,
+      enumerable: false,
+      configurable: false
+    });
 
     heap.insert(startId, 0);
 
@@ -296,20 +307,32 @@ export class Graph {
       const { value: uId, priority: uDist } = heap.extractMin();
 
       // Skip if we've found a better path already
-      if (uDist > dist.get(uId)) continue;
+      if (uDist > dist[uId]) continue;
 
       const u = this.nodes.get(uId);
       for (const { neighborId: vId, distance } of u.getNeighbors()) {
         const alt = uDist + distance;
-        if (alt < dist.get(vId)) {
-          dist.set(vId, alt);
-          prev.set(vId, uId);
+        if (alt < dist[vId]) {
+          dist[vId] = alt;
+          prev[vId] = uId;
           heap.insert(vId, alt);
         }
       }
     }
 
     return { dist, prev };
+  }
+
+  /**
+   * Get path from prev map to target using last dijkstra start node.
+   * Returns array of node IDs from start to target, or null if no path.
+   */
+  pathTo(prev, targetId) {
+    const startId = this._lastDijkstraStartId;
+    if (!startId) {
+      throw new Error('No previous dijkstra run - call dijkstra() first');
+    }
+    return Graph.pathTo(prev, targetId, startId);
   }
 
   /**
@@ -321,19 +344,20 @@ export class Graph {
     if (targetId === startId) return [targetId];
 
     // If target not in prev map, no path exists
-    if (!prev.has(targetId)) return null;
+    const has = (map, key) => map instanceof Map ? map.has(key) : Object.prototype.hasOwnProperty.call(map, key);
+    const get = (map, key) => map instanceof Map ? map.get(key) : map[key];
+
+    if (!has(prev, targetId)) return null;
 
     const path = [];
     let current = targetId;
-    while (current !== undefined && prev.has(current)) {
+    while (current !== undefined && has(prev, current)) {
       path.unshift(current);
-      current = prev.get(current);
+      current = get(prev, current);
     }
     // Add the start node
-    if (current !== undefined) {
-      path.unshift(current);
-    }
-    return path.length > 0 ? path : null;
+    path.unshift(startId);
+    return path;
   }
 
   /**

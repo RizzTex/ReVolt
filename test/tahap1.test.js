@@ -1,23 +1,43 @@
 // Tahap 1 tests — Auth, role middleware, seed idempoten
-// Jalankan dengan: npm test (setelah server berjalan di port 3000)
-// Catatan: test ini butuh server hidup. Untuk unit test murni, gunakan test terpisah.
+// DB terisolasi per test run, server distart di before()
 
-import { test, describe } from 'node:test';
+import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
 
-const baseUrl = 'http://localhost:3000';
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
+const TEST_DB = path.join('/tmp', `revolt-tahap1-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`);
+const PORT = 3004;
+const BASE_URL = `http://localhost:${PORT}`;
 
-async function request(method, path, options = {}) {
-  const url = baseUrl + path;
+let server;
+let testDbPath = TEST_DB;
+
+async function runSeed(dbPath) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn('node', ['--env-file=.env', 'db/seed.js'], {
+      cwd: '/home/rama/Project/ReVolt',
+      env: { ...process.env, DB_PATH: dbPath, BCRYPT_ROUNDS: '4', JWT_SECRET: 'test-secret' },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '', stderr = '';
+    proc.stdout.on('data', d => stdout += d);
+    proc.stderr.on('data', d => stderr += d);
+    proc.on('close', code => resolve({ code, stdout, stderr }));
+    proc.on('error', reject);
+  });
+}
+
+async function request(method, endpoint, options = {}) {
+  const url = BASE_URL + endpoint;
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
-
-  if (options.cookie) {
-    headers.Cookie = options.cookie;
-  }
+  if (options.cookie) headers.Cookie = options.cookie;
 
   const res = await fetch(url, {
     method,
@@ -27,16 +47,10 @@ async function request(method, path, options = {}) {
 
   const text = await res.text();
   let body;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    body = text;
-  }
+  try { body = JSON.parse(text); } catch { body = text; }
 
-  // Extract set-cookie header
   const setCookie = res.headers.get('set-cookie');
   const cookie = setCookie?.split(';')[0];
-
   return { statusCode: res.status, body, headers: res.headers, cookie };
 }
 
@@ -45,10 +59,30 @@ async function login(email, password) {
   return { statusCode: res.statusCode, body: res.body, cookie: res.cookie };
 }
 
-describe('Tahap 1 — Auth & Role Middleware', () => {
-  // These tests require a running server on localhost:3000
-  // Start server with: node --env-file=.env src/server.js
+before(async () => {
+  // Set env BEFORE importing server (server reads DB_PATH at module scope)
+  process.env.DB_PATH = testDbPath;
+  process.env.JWT_SECRET = 'test-secret';
+  process.env.BCRYPT_ROUNDS = '4';
+  process.env.PORT = String(PORT);
 
+  // Run seed on test DB
+  const seedResult = await runSeed(testDbPath);
+  assert.equal(seedResult.code, 0, 'Seed failed: ' + seedResult.stderr);
+
+  // Import server AFTER env is set
+  const { default: app } = await import('../src/server.js');
+  server = app.listen(PORT);
+  await new Promise(r => setTimeout(r, 300));
+});
+
+after(async () => {
+  if (server) server.close();
+  // Clean up test DB
+  try { await import('node:fs').then(fs => fs.unlinkSync(testDbPath)); } catch {}
+});
+
+describe('Tahap 1 — Auth & Role Middleware', () => {
   test('POST /api/auth/login — admin login sukses (200)', async () => {
     const { statusCode, body, cookie } = await login('admin@revolt.test', 'admin123');
     assert.equal(statusCode, 200);
@@ -112,7 +146,7 @@ describe('Tahap 1 — Auth & Role Middleware', () => {
     const { cookie } = await login('petugas.posko@revolt.test', 'revolt123');
     const res = await request('GET', '/api/petugas/barang', { cookie });
     assert.equal(res.statusCode, 200);
-    assert.ok(JSON.stringify(res.body).includes('Daftar barang'));
+    assert.ok(Array.isArray(res.body));
   });
 
   test('GET /api/petugas/barang — driver TIDAK bisa akses (403)', async () => {
@@ -126,7 +160,8 @@ describe('Tahap 1 — Auth & Role Middleware', () => {
     const { cookie } = await login('driver1@revolt.test', 'revolt123');
     const res = await request('GET', '/api/driver/armada', { cookie });
     assert.equal(res.statusCode, 200);
-    assert.ok(JSON.stringify(res.body).includes('Informasi armada'));
+    assert.ok(res.body.fleet);
+    assert.ok(res.body.fleet.nama);
   });
 
   test('GET /api/driver/armada — petugas TIDAK bisa akses (403)', async () => {
@@ -145,24 +180,10 @@ describe('Tahap 1 — Auth & Role Middleware', () => {
 
 describe('Tahap 1 — Seed Idempoten', () => {
   test('Menjalankan seed dua kali tidak menggandakan data', async () => {
-    function runSeed() {
-      return new Promise((resolve, reject) => {
-        const proc = spawn('node', ['--env-file=.env', 'db/seed.js'], {
-          cwd: '/home/rama/Project/ReVolt',
-          stdio: ['pipe', 'pipe', 'pipe'],
-        });
-        let stdout = '', stderr = '';
-        proc.stdout.on('data', d => stdout += d);
-        proc.stderr.on('data', d => stderr += d);
-        proc.on('close', code => resolve({ code, stdout, stderr }));
-        proc.on('error', reject);
-      });
-    }
-
-    const first = await runSeed();
+    const first = await runSeed(testDbPath);
     assert.equal(first.code, 0, 'First seed run failed: ' + first.stderr);
 
-    const second = await runSeed();
+    const second = await runSeed(testDbPath);
     assert.equal(second.code, 0, 'Second seed run failed: ' + second.stderr);
 
     assert.ok(!second.stderr.includes('Error'), 'Second run should not have errors');

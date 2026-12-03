@@ -145,13 +145,20 @@ export class SinglyLinkedList {
 
   /**
    * Traverse and apply function to each value. O(n).
+   * Returns array of values if no function provided, for convenience.
    */
   traverse(fn) {
+    if (this.head === null) return [];
+    const arr = [];
     let current = this.head;
     while (current) {
-      fn(current.value);
+      if (fn) {
+        fn(current.value);
+      }
+      arr.push(current.value);
       current = current.next;
     }
+    return arr;
   }
 
   /**

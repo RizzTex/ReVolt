@@ -86,7 +86,7 @@ export class Queue {
   /**
    * Remove first element matching predicate. O(n).
    * Used for cancellation (undo/cancel).
-   * Returns true if removed, false if not found.
+   * Returns true if an element was removed, false otherwise.
    */
   removeWhere(fn) {
     if (this.isEmpty()) return false;

@@ -39,22 +39,23 @@ function insertIfNotExists(table, checkSql, checkParams, insertSql, insertParams
 
 async function seedUsers() {
   const users = [
-    { name: 'Admin', email: 'admin@revolt.test', password: 'admin123', role: 'admin' },
-    { name: 'Petugas', email: 'petugas.posko@revolt.test', password: 'revolt123', role: 'petugas' },
-    { name: 'Driver 1', email: 'driver1@revolt.test', password: 'revolt123', role: 'driver' },
-    { name: 'Driver 2', email: 'driver2@revolt.test', password: 'revolt123', role: 'driver' },
-    { name: 'Driver 3', email: 'driver3@revolt.test', password: 'revolt123', role: 'driver' },
-    { name: 'Driver 4', email: 'driver4@revolt.test', password: 'revolt123', role: 'driver' },
-    { name: 'Pengguna 1', email: 'pengguna1@revolt.test', password: 'revolt123', role: 'pengguna' },
-    { name: 'Pengguna 2', email: 'pengguna2@revolt.test', password: 'revolt123', role: 'pengguna' },
+    { name: 'Admin', email: 'admin@revolt.test', password: 'admin123', role: 'admin', sub_tugas: null },
+    { name: 'Petugas Posko', email: 'petugas.posko@revolt.test', password: 'revolt123', role: 'petugas', sub_tugas: 'posko' },
+    { name: 'Driver 1', email: 'driver1@revolt.test', password: 'revolt123', role: 'driver', sub_tugas: 'armada' },
+    { name: 'Driver 2', email: 'driver2@revolt.test', password: 'revolt123', role: 'driver', sub_tugas: 'armada' },
+    { name: 'Driver 3', email: 'driver3@revolt.test', password: 'revolt123', role: 'driver', sub_tugas: 'armada' },
+    { name: 'Driver 4', email: 'driver4@revolt.test', password: 'revolt123', role: 'driver', sub_tugas: 'armada' },
+    { name: 'Pengguna 1', email: 'pengguna1@revolt.test', password: 'revolt123', role: 'pengguna', sub_tugas: null },
+    { name: 'Pengguna 2', email: 'pengguna2@revolt.test', password: 'revolt123', role: 'pengguna', sub_tugas: null },
+    { name: 'Pengguna 3', email: 'pengguna3@revolt.test', password: 'revolt123', role: 'pengguna', sub_tugas: null },
   ];
 
   for (const u of users) {
     const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(u.email);
     if (!exists) {
       const hashedPw = await hashPassword(u.password);
-      db.prepare('INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)')
-        .run(u.name, u.email, hashedPw, u.role);
+      db.prepare('INSERT INTO users (name, email, password, role, sub_tugas) VALUES (?, ?, ?, ?, ?)')
+        .run(u.name, u.email, hashedPw, u.role, u.sub_tugas);
       console.log(`[seed] User created: ${u.email} (${u.role})`);
     } else {
       console.log(`[seed] User exists: ${u.email}`);
@@ -63,10 +64,10 @@ async function seedUsers() {
 }
 
 // ==========================================
-// 2. CATEGORIES
+// 2. CATEGORIES (flat, untuk dropdown awal)
 // ==========================================
 function seedCategories() {
-  const kategoriNames = ['baterai', 'sensor', 'kabel', 'monitor'];
+  const kategoriNames = ['baterai', 'sensor', 'kabel', 'monitor', 'laptop', 'smartphone', 'tv', 'charger'];
   for (const k of kategoriNames) {
     insertIfNotExists(
       'categories',
@@ -80,189 +81,269 @@ function seedCategories() {
 }
 
 // ==========================================
-// 3. TREES_KATEGORI (Tree kategori e-waste)
+// 3. TREES_KATEGORI (Tree kategori e-waste per SPEC 8.2)
 // ==========================================
 function seedTreesKategori() {
+  // Struktur per SPEC 8.2:
+  // Elektronik
+  // ├─ Komputer
+  // │  ├─ Laptop
+  // │  ├─ PC Desktop
+  // │  ├─ Monitor
+  // │  └─ Storage
+  // │     ├─ Hard Disk
+  // │     └─ SSD
+  // ├─ Ponsel & Tablet
+  // │  ├─ Smartphone
+  // │  └─ Tablet
+  // ├─ Peralatan Rumah
+  // │  ├─ TV Layar Datar
+  // │  └─ TV Tabung (CRT)          ← B3
+  // └─ Aksesori
+  //    ├─ Kabel & Charger
+  //    └─ Baterai & Power Bank     ← B3
+
   const trees = [
-    { name: 'Elektronik', parent_id: null, level: 0 },
-    { name: 'Komponen', parent_id: 1, level: 1 },
-    { name: 'Baterai', parent_id: null, level: 0 },
-    { name: 'Sensor', parent_id: null, level: 0 },
-    { name: 'Kabel', parent_id: null, level: 0 },
-    { name: 'Monitor', parent_id: null, level: 0 },
+    // level 0
+    { id: 1, name: 'Elektronik', parent_id: null, level: 0, is_b3: 0 },
+    // level 1
+    { id: 2, name: 'Komputer', parent_id: 1, level: 1, is_b3: 0 },
+    { id: 3, name: 'Ponsel & Tablet', parent_id: 1, level: 1, is_b3: 0 },
+    { id: 4, name: 'Peralatan Rumah', parent_id: 1, level: 1, is_b3: 0 },
+    { id: 5, name: 'Aksesori', parent_id: 1, level: 1, is_b3: 0 },
+    // level 2 (Komputer)
+    { id: 6, name: 'Laptop', parent_id: 2, level: 2, is_b3: 0 },
+    { id: 7, name: 'PC Desktop', parent_id: 2, level: 2, is_b3: 0 },
+    { id: 8, name: 'Monitor', parent_id: 2, level: 2, is_b3: 0 },
+    { id: 9, name: 'Storage', parent_id: 2, level: 2, is_b3: 0 },
+    // level 2 (Ponsel & Tablet)
+    { id: 10, name: 'Smartphone', parent_id: 3, level: 2, is_b3: 0 },
+    { id: 11, name: 'Tablet', parent_id: 3, level: 2, is_b3: 0 },
+    // level 2 (Peralatan Rumah)
+    { id: 12, name: 'TV Layar Datar', parent_id: 4, level: 2, is_b3: 0 },
+    { id: 13, name: 'TV Tabung (CRT)', parent_id: 4, level: 2, is_b3: 1 },  // B3
+    // level 2 (Aksesori)
+    { id: 14, name: 'Kabel & Charger', parent_id: 5, level: 2, is_b3: 0 },
+    { id: 15, name: 'Baterai & Power Bank', parent_id: 5, level: 2, is_b3: 1 }, // B3
+    // level 3 (Storage)
+    { id: 16, name: 'Hard Disk', parent_id: 9, level: 3, is_b3: 0 },
+    { id: 17, name: 'SSD', parent_id: 9, level: 3, is_b3: 0 },
   ];
+
   for (const t of trees) {
     insertIfNotExists(
       'trees_kategori',
-      'SELECT 1 FROM trees_kategori WHERE name = ? AND parent_id IS ?',
-      [t.name, t.parent_id],
-      'INSERT INTO trees_kategori (name, parent_id, level) VALUES (?, ?, ?)',
-      [t.name, t.parent_id, t.level]
+      'SELECT 1 FROM trees_kategori WHERE id = ?',
+      [t.id],
+      'INSERT INTO trees_kategori (id, name, parent_id, level, is_b3) VALUES (?, ?, ?, ?, ?)',
+      [t.id, t.name, t.parent_id, t.level, t.is_b3]
     );
   }
   console.log('[seed] trees_kategori seeded.');
 }
 
 // ==========================================
-// 4. TREES_WILAYAH (Tree wilayah geografis)
+// 4. TREES_WILAYAH (Tree wilayah geografis per SPEC 8.3)
 // ==========================================
 function seedTreesWilayah() {
+  // Kota Surabaya → kecamatan (Wiyung, Jambangan, Gubeng, Tegalsari, Gayungan, Darmo) → titik graph
   const trees = [
-    { name: 'Wilayah Utama', parent_id: null, level: 0 },
-    { name: 'Kota A', parent_id: 1, level: 1 },
-    { name: 'Kota B', parent_id: 1, level: 1 },
-    { name: 'Kota C', parent_id: null, level: 0 },
+    { id: 1, name: 'Kota Surabaya', parent_id: null, level: 0, tipe: 'kota' },
+    // Kecamatan
+    { id: 2, name: 'Wiyung', parent_id: 1, level: 1, tipe: 'kecamatan' },
+    { id: 3, name: 'Jambangan', parent_id: 1, level: 1, tipe: 'kecamatan' },
+    { id: 4, name: 'Gubeng', parent_id: 1, level: 1, tipe: 'kecamatan' },
+    { id: 5, name: 'Tegalsari', parent_id: 1, level: 1, tipe: 'kecamatan' },
+    { id: 6, name: 'Gayungan', parent_id: 1, level: 1, tipe: 'kecamatan' },
+    { id: 7, name: 'Darmo', parent_id: 1, level: 1, tipe: 'kecamatan' },
+    // Titik graph (node graph)
+    { id: 10, name: 'P1 Posko', parent_id: 2, level: 2, tipe: 'titik' }, // Darmo area
+    { id: 11, name: 'R1 Wiyung', parent_id: 2, level: 2, tipe: 'titik' },
+    { id: 12, name: 'R2 Jambangan', parent_id: 3, level: 2, tipe: 'titik' },
+    { id: 13, name: 'R3 Darmo', parent_id: 7, level: 2, tipe: 'titik' },
+    { id: 14, name: 'R4 Tegalsari', parent_id: 5, level: 2, tipe: 'titik' },
+    { id: 15, name: 'R5 Gubeng', parent_id: 4, level: 2, tipe: 'titik' },
+    { id: 16, name: 'R6 Gayungan', parent_id: 6, level: 2, tipe: 'titik' },
+    { id: 17, name: 'M1 Mitra A', parent_id: 4, level: 2, tipe: 'titik' },
+    { id: 18, name: 'M2 Mitra B', parent_id: 6, level: 2, tipe: 'titik' },
+    { id: 19, name: 'S1 Smelter', parent_id: 4, level: 2, tipe: 'titik' },
   ];
+
   for (const t of trees) {
     insertIfNotExists(
       'trees_wilayah',
-      'SELECT 1 FROM trees_wilayah WHERE name = ? AND parent_id IS ?',
-      [t.name, t.parent_id],
-      'INSERT INTO trees_wilayah (name, parent_id, level) VALUES (?, ?, ?)',
-      [t.name, t.parent_id, t.level]
+      'SELECT 1 FROM trees_wilayah WHERE id = ?',
+      [t.id],
+      'INSERT INTO trees_wilayah (id, name, parent_id, level, tipe) VALUES (?, ?, ?, ?, ?)',
+      [t.id, t.name, t.parent_id, t.level, t.tipe]
     );
   }
   console.log('[seed] trees_wilayah seeded.');
 }
 
 // ==========================================
-// 5. ARMADA
+// 5. NODES (Graph nodes per SPEC 8.1)
 // ==========================================
-function seedArmada() {
-  const armada = [
-    { plat: 'B 1234 AB', jenis: 'pickup' },
-    { plat: 'B 5678 CD', jenis: 'truck' },
+function seedNodes() {
+  const nodes = [
+    // id, nama, tipe, region_id, x, y
+    ['P1', 'Posko Revolt', 'posko', 10, 350, 200],
+    ['R1', 'Wiyung', 'rumah', 11, 110, 170],
+    ['R2', 'Jambangan', 'rumah', 12, 200, 250],
+    ['R3', 'Darmo', 'rumah', 13, 230, 130],
+    ['R4', 'Tegalsari', 'rumah', 14, 370, 90],
+    ['R5', 'Gubeng', 'rumah', 15, 490, 150],
+    ['R6', 'Gayungan', 'rumah', 16, 300, 320],
+    ['M1', 'Sekolah Mitra A (contoh)', 'mitra', 17, 620, 100],
+    ['M2', 'Panti Mitra B (contoh)', 'mitra', 18, 560, 280],
+    ['S1', 'Smelter Mitra (contoh)', 'smelter', 19, 650, 200],
   ];
-  for (const a of armada) {
+
+  for (const n of nodes) {
     insertIfNotExists(
-      'armada',
-      'SELECT 1 FROM armada WHERE plat_kendaraan = ?',
-      [a.plat],
-      'INSERT INTO armada (plat_kendaraan, jenis, status) VALUES (?, ?, ?)',
-      [a.plat, a.jenis, 'tersedia']
+      'nodes',
+      'SELECT 1 FROM nodes WHERE id = ?',
+      [n[0]],
+      'INSERT INTO nodes (id, nama, tipe, region_id, x, y) VALUES (?, ?, ?, ?, ?, ?)',
+      n
     );
   }
-  console.log('[seed] armada seeded.');
+  console.log('[seed] nodes seeded.');
 }
 
 // ==========================================
-// 6. MITRA
+// 6. EDGES (Graph edges per SPEC 8.1)
 // ==========================================
-function seedMitra() {
-  const mitra = [
-    { nama: 'SMK Telkom Malang', alamat: 'Jl. Pahlawan No. 1', tipe: 'service' },
-    { nama: 'Kawasan Daur Ulang X', alamat: 'Jl. Raya No. 42', tipe: 'daur_ulang' },
+function seedEdges() {
+  const edges = [
+    // from, to, jarak
+    ['P1', 'R3', 3.0],
+    ['R3', 'P1', 3.0],
+    ['P1', 'R2', 4.5],
+    ['R2', 'P1', 4.5],
+    ['P1', 'R6', 4.0],
+    ['R6', 'P1', 4.0],
+    ['P1', 'R5', 6.0],
+    ['R5', 'P1', 6.0],
+    ['R3', 'R1', 7.0],
+    ['R1', 'R3', 7.0],
+    ['R3', 'R4', 3.5],
+    ['R4', 'R3', 3.5],
+    ['R4', 'R5', 3.0],
+    ['R5', 'R4', 3.0],
+    ['R1', 'R2', 5.0],
+    ['R2', 'R1', 5.0],
+    ['R2', 'R6', 3.5],
+    ['R6', 'R2', 3.5],
+    ['R5', 'M1', 6.5],
+    ['M1', 'R5', 6.5],
+    ['R5', 'S1', 5.0],
+    ['S1', 'R5', 5.0],
+    ['M1', 'S1', 5.5],
+    ['S1', 'M1', 5.5],
+    ['R6', 'M2', 9.0],
+    ['M2', 'R6', 9.0],
+    ['R5', 'M2', 7.0],
+    ['M2', 'R5', 7.0],
+    ['M2', 'S1', 4.0],
+    ['S1', 'M2', 4.0],
   ];
-  for (const m of mitra) {
+
+  for (const e of edges) {
     insertIfNotExists(
-      'mitra',
-      'SELECT 1 FROM mitra WHERE nama = ?',
-      [m.nama],
-      'INSERT INTO mitra (nama, alamat, tipe) VALUES (?, ?, ?)',
-      [m.nama, m.alamat, m.tipe]
+      'edges',
+      'SELECT 1 FROM edges WHERE from_id = ? AND to_id = ?',
+      [e[0], e[1]],
+      'INSERT INTO edges (from_id, to_id, jarak) VALUES (?, ?, ?)',
+      e
     );
   }
-  console.log('[seed] mitra seeded.');
+  console.log('[seed] edges seeded.');
 }
 
 // ==========================================
-// 7. IOT_DEVICES
+// 7. FLEETS (Armada per SPEC 8.5)
 // ==========================================
-function seedIotDevices() {
-  const keys = ['IOT-KEY-ADMIN', 'IOT-KEY-PETUGAS', 'IOT-KEY-DRIVER-1', 'IOT-KEY-DRIVER-2'];
-  for (const key of keys) {
+function seedFleets() {
+  // Ambil driver IDs
+  const drivers = db.prepare('SELECT id, email FROM users WHERE role = ?').all('driver');
+  const driverMap = {};
+  for (const d of drivers) {
+    driverMap[d.email] = d.id;
+  }
+
+  const fleets = [
+    { nama: 'F1', plat: 'B 1111 AA', driver_email: 'driver1@revolt.test', node_id: 'P1', idle_order: 1 },
+    { nama: 'F2', plat: 'B 2222 BB', driver_email: 'driver2@revolt.test', node_id: 'R5', idle_order: 2 },
+    { nama: 'F3', plat: 'B 3333 CC', driver_email: 'driver3@revolt.test', node_id: 'R2', idle_order: 3 },
+    { nama: 'F4', plat: 'B 4444 DD', driver_email: 'driver4@revolt.test', node_id: 'R4', idle_order: 4 },
+  ];
+
+  // Base time for idle_sejak (F1 paling lama, lalu F2, F3, F4)
+  const baseTime = Date.now() - 4 * 3600 * 1000; // 4 jam lalu
+
+  for (let i = 0; i < fleets.length; i++) {
+    const f = fleets[i];
+    const driverId = driverMap[f.driver_email];
+    if (!driverId) continue;
+
+    const idleSince = new Date(baseTime + i * 3600 * 1000).toISOString().replace('T', ' ').substring(0, 19);
+
+    // Update existing fleet status to IDLE (for test repeatability)
+    db.prepare('UPDATE fleets SET status = ?, idle_sejak = ? WHERE plat = ?').run('IDLE', idleSince, f.plat);
+
     insertIfNotExists(
-      'iot_devices',
-      'SELECT 1 FROM iot_devices WHERE device_key = ?',
-      [key],
-      'INSERT INTO iot_devices (device_key, status) VALUES (?, ?)',
-      [key, 'offline']
+      'fleets',
+      'SELECT 1 FROM fleets WHERE plat = ?',
+      [f.plat],
+      'INSERT INTO fleets (nama, plat, driver_id, status, node_id, idle_sejak) VALUES (?, ?, ?, ?, ?, ?)',
+      [f.nama, f.plat, driverId, 'IDLE', f.node_id, idleSince]
     );
+  }
+  console.log('[seed] fleets seeded.');
+}
+
+// ==========================================
+// 8. PARTNERS (Mitra penerima donasi per SPEC 8.4/8.5)
+// ==========================================
+function seedPartners() {
+  const partners = [
+    { nama: 'SDN Wiyung 1', node_id: 'M1' },
+    { nama: 'Panti Asuhan Harapan', node_id: 'M2' },
+  ];
+
+  for (const p of partners) {
+    insertIfNotExists(
+      'partners',
+      'SELECT 1 FROM partners WHERE nama = ?',
+      [p.nama],
+      'INSERT INTO partners (nama, node_id) VALUES (?, ?)',
+      [p.nama, p.node_id]
+    );
+  }
+  console.log('[seed] partners seeded.');
+}
+
+// ==========================================
+// 9. IOT_DEVICES (Perangkat IoT untuk scan logam)
+// ==========================================
+async function seedIotDevices() {
+  // API key dev: 'IOT-SIM-001' (hash akan disimpan)
+  // Untuk demo, hash bcrypt dari 'IOT-SIM-001'
+  const keys = [
+    { nama: 'Simulator IoT', api_key: 'IOT-SIM-001' },
+  ];
+
+  for (const k of keys) {
+    const hash = db.prepare("SELECT 1 FROM iot_devices WHERE api_key_hash = ?").get(k.api_key);
+    if (!hash) {
+      const hashed = await hashPassword(k.api_key);
+      db.prepare('INSERT INTO iot_devices (nama, api_key_hash, aktif) VALUES (?, ?, ?)')
+        .run(k.nama, hashed, 1);
+      console.log(`[seed] IoT device created: ${k.nama}`);
+    }
   }
   console.log('[seed] iot_devices seeded.');
-}
-
-// ==========================================
-// 8. DEVICES (user-device mapping)
-// ==========================================
-function seedDevices() {
-  const driverEmails = [
-    'driver1@revolt.test',
-    'driver2@revolt.test',
-    'driver3@revolt.test',
-    'driver4@revolt.test',
-  ];
-  const iotKeys = ['IOT-KEY-ADMIN', 'IOT-KEY-PETUGAS', 'IOT-KEY-DRIVER-1', 'IOT-KEY-DRIVER-2'];
-
-  for (let i = 0; i < driverEmails.length; i++) {
-    const user = db.prepare('SELECT id FROM users WHERE email = ?').get(driverEmails[i]);
-    if (user) {
-      insertIfNotExists(
-        'devices',
-        'SELECT 1 FROM devices WHERE user_id = ? AND device_key = ?',
-        [user.id, iotKeys[i]],
-        'INSERT INTO devices (user_id, device_key) VALUES (?, ?)',
-        [user.id, iotKeys[i]]
-      );
-    }
-  }
-  console.log('[seed] devices seeded.');
-}
-
-// ==========================================
-// 9. DONATIONS (contoh donasi/serahkan barang)
-// ==========================================
-function seedDonations() {
-  // Ambil ID referensi
-  const admin = db.prepare('SELECT id FROM users WHERE email = ?').get('admin@revolt.test');
-  const petugas = db.prepare('SELECT id FROM users WHERE email = ?').get('petugas.posko@revolt.test');
-  const driver1 = db.prepare('SELECT id FROM users WHERE email = ?').get('driver1@revolt.test');
-
-  const kategoriBaterai = db.prepare('SELECT id FROM categories WHERE name = ?').get('baterai');
-  const kategoriSensor = db.prepare('SELECT id FROM categories WHERE name = ?').get('sensor');
-  const kategoriKabel = db.prepare('SELECT id FROM categories WHERE name = ?').get('kabel');
-
-  const mitra1 = db.prepare('SELECT id FROM mitra WHERE nama = ?').get('SMK Telkom Malang');
-  const mitra2 = db.prepare('SELECT id FROM mitra WHERE nama = ?').get('Kawasan Daur Ulang X');
-
-  const armada1 = db.prepare('SELECT id FROM armada WHERE plat_kendaraan = ?').get('B 1234 AB');
-  const armada2 = db.prepare('SELECT id FROM armada WHERE plat_kendaraan = ?').get('B 5678 CD');
-
-  const donations = [
-    { user_id: admin?.id, kategori_id: kategoriBaterai?.id, mitra_id: mitra1?.id, armada_id: armada1?.id, status: 'accepted' },
-    { user_id: petugas?.id, kategori_id: kategoriSensor?.id, mitra_id: mitra2?.id, armada_id: armada2?.id, status: 'pending' },
-    { user_id: driver1?.id, kategori_id: kategoriKabel?.id, mitra_id: mitra1?.id, armada_id: armada1?.id, status: 'recycled' },
-  ];
-
-  for (const d of donations) {
-    if (d.user_id && d.kategori_id && d.mitra_id && d.armada_id) {
-      insertIfNotExists(
-        'donations',
-        'SELECT 1 FROM donations WHERE user_id = ? AND kategori_id = ? AND mitra_id = ? AND armada_id = ?',
-        [d.user_id, d.kategori_id, d.mitra_id, d.armada_id],
-        'INSERT INTO donations (user_id, kategori_id, mitra_id, armada_id, status) VALUES (?, ?, ?, ?, ?)',
-        [d.user_id, d.kategori_id, d.mitra_id, d.armada_id, d.status]
-      );
-    }
-  }
-  console.log('[seed] donations seeded.');
-}
-
-// ==========================================
-// 10. ORDERS (contoh pesanan antrean, aturan 15 hari)
-// ==========================================
-function seedOrders() {
-  const users = db.prepare('SELECT id FROM users').all();
-  for (let i = 0; i < Math.min(3, users.length); i++) {
-    insertIfNotExists(
-      'orders',
-      'SELECT 1 FROM orders WHERE user_id = ? AND status = ?',
-      [users[i].id, 'active'],
-      'INSERT INTO orders (user_id, status) VALUES (?, ?)',
-      [users[i].id, 'active']
-    );
-  }
-  console.log('[seed] orders seeded.');
 }
 
 // ==========================================
@@ -273,12 +354,11 @@ async function main() {
   seedCategories();
   seedTreesKategori();
   seedTreesWilayah();
-  seedArmada();
-  seedMitra();
-  seedIotDevices();
-  seedDevices();
-  seedDonations();
-  seedOrders();
+  seedNodes();
+  seedEdges();
+  seedFleets();
+  seedPartners();
+  await seedIotDevices();
   console.log('[seed] Semua data awal idempoten selesai diinisialisasi.');
 }
 

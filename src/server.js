@@ -6,6 +6,11 @@ import Database from 'better-sqlite3';
 import multer from 'multer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Memory } from './memory.js';
+import { ItemsService } from './services/items.js';
+import { PickupsService } from './services/pickups.js';
+import { SalesService } from './services/sales.js';
+import { Scheduler } from './services/scheduler.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const uploadDir = path.join(__dirname, '..', 'uploads');
@@ -26,6 +31,19 @@ const db = new Database(process.env.DB_PATH || './revolt.sqlite', { verbose: con
 
 // --- Setup Multer (upload foto) ---
 const upload = multer({ dest: uploadDir });
+
+// --- Inisialisasi Memory & Services ---
+const memory = new Memory(db);
+// Export memory for tests
+export { memory };
+memory.loadAll();
+
+const itemsService = new ItemsService(db, memory);
+const pickupsService = new PickupsService(db, memory);
+const salesService = new SalesService(db, memory);
+const scheduler = new Scheduler(salesService);
+// Export services for tests
+export { pickupsService };
 
 // --- Fungsi hash password ---
 const hashPassword = (password) => bcrypt.hash(password, Number(process.env.BCRYPT_ROUNDS) || 10);
@@ -101,15 +119,25 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ message: 'Logout berhasil' });
 });
 
-// --- Middleware: Verify token dari cookie ---
+// --- Middleware: Verify token dari cookie atau Authorization header ---
 const verifyToken = (req, res, next) => {
-  const cookie = req.cookies.token;
-  if (!cookie) {
+  // Cek cookie dulu
+  let token = req.cookies?.token;
+  
+  // Fallback ke Authorization header
+  if (!token) {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.slice(7);
+    }
+  }
+
+  if (!token) {
     return res.status(401).json({ error: 'Token tidak ditemukan' });
   }
 
   try {
-    const decoded = jwt.verify(cookie, jwtSecret);
+    const decoded = jwt.verify(token, jwtSecret);
     req.user = decoded;
     next();
   } catch (err) {
@@ -126,37 +154,415 @@ const checkRole = (allowedRoles) => (req, res, next) => {
 };
 
 // ==========================================
-// ROUTE CONTOH: Proteksi per role
+// TAHAP 3: ROUTES ITEMS & PICKUPS
 // ==========================================
 
-// Contoh endpoint hanya untuk admin
+// --- Helper error handler ---
+const asyncHandler = (fn) => (req, res, next) =>
+  Promise.resolve(fn(req, res, next)).catch(next);
+
+// 1. UPLOAD FORM BARANG (Pengguna)
+// POST /api/pengguna/donasi
+app.post('/api/pengguna/donasi', verifyToken, checkRole(['pengguna']), upload.array('foto', 5), asyncHandler(async (req, res) => {
+  try {
+    const result = await itemsService.uploadItem(req.user.userId, req.body, req.files);
+    res.status(201).json({ message: 'Barang berhasil diunggah', ...result });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// 2. LIST DONASI PENGGUNA
+// GET /api/pengguna/donasi
+app.get('/api/pengguna/donasi', verifyToken, checkRole(['pengguna']), (req, res) => {
+  const donations = itemsService.getUserDonations(req.user.userId);
+  res.json(donations);
+});
+
+// 3. DETAIL ITEM
+// GET /api/items/:id (semua role yang login)
+app.get('/api/items/:id', verifyToken, (req, res) => {
+  const item = itemsService.getItemById(Number(req.params.id));
+  if (!item) return res.status(404).json({ error: 'Barang tidak ditemukan' });
+  res.json(item);
+});
+
+// 4. KONFIRMASI PENERIMAAN DI POSKO (Petugas Posko)
+// POST /api/petugas/barang/:id/terima
+app.post('/api/petugas/barang/:id/terima', verifyToken, checkRole(['petugas']), asyncHandler(async (req, res) => {
+  try {
+    const item = itemsService.receiveAtPosko(req.user.userId, Number(req.params.id));
+    res.json({ message: 'Barang diterima di posko', item });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// 5. MASUKKAN KE ANTREAN PENGECEKAN (Petugas Posko)
+// POST /api/petugas/barang/:id/cek
+app.post('/api/petugas/barang/:id/cek', verifyToken, checkRole(['petugas']), asyncHandler(async (req, res) => {
+  try {
+    const item = itemsService.queueForInspection(req.user.userId, Number(req.params.id));
+    res.json({ message: 'Barang masuk antrean pengecekan', item });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// 6. LIST BARANG MENUNGGU PENGECEKAN (Petugas Posko)
+// GET /api/petugas/barang
+app.get('/api/petugas/barang', verifyToken, checkRole(['petugas', 'admin']), (req, res) => {
+  const items = itemsService.getItemsForInspection();
+  res.json(items);
+});
+
+// 7. ANTREAN PENGECEKAN (Petugas Posko)
+// GET /api/petugas/antrean-cek
+app.get('/api/petugas/antrean-cek', verifyToken, checkRole(['petugas', 'admin']), (req, res) => {
+  const queue = itemsService.getInspectionQueue();
+  res.json(queue);
+});
+
+// 8. INSPEKSI BARANG - isi form hasil cek (Petugas Posko)
+// POST /api/petugas/inspeksi
+app.post('/api/petugas/inspeksi', verifyToken, checkRole(['petugas']), asyncHandler(async (req, res) => {
+  try {
+    const { item_id, kondisi_aktual, rekomendasi, usulan_harga, foto_tambahan } = req.body;
+    const item = itemsService.submitInspection(req.user.userId, item_id, {
+      kondisi_aktual,
+      rekomendasi,
+      usulan_harga,
+      foto_tambahan,
+    });
+    res.json({ message: 'Inspeksi disimpan, barang menunggu keputusan admin', item });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// 9. KEPUTUSAN ADMIN
+// POST /api/admin/barang/:id/keputusan
+app.post('/api/admin/barang/:id/keputusan', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  try {
+    const { keputusan, harga } = req.body;
+    const item = itemsService.makeDecision(req.user.userId, Number(req.params.id), { keputusan, harga });
+    res.json({ message: 'Keputusan disimpan', item });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// 10. UNDO KEPUTUSAN / AKSI (Admin)
+// PUT /api/admin/barang/:id/undo
+app.put('/api/admin/barang/:id/undo', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  try {
+    const item = itemsService.undoAction(req.user.userId, Number(req.params.id));
+    res.json({ message: 'Aksi dibatalkan (undo)', item });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// ==========================================
+// PICKUP ROUTES
+// ==========================================
+
+// Assign fleet ke pickup (Admin)
+// POST /api/admin/pickups/:id/assign
+app.post('/api/admin/pickups/:id/assign', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  try {
+    const { fleet_id } = req.body;
+    const pickup = pickupsService.assignFleet(req.user.userId, Number(req.params.id), fleet_id);
+    res.json({ message: 'Armada ditugaskan', pickup });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// Driver update pickup status
+// PUT /api/driver/pickups/:id/status
+app.put('/api/driver/pickups/:id/status', verifyToken, checkRole(['driver']), asyncHandler(async (req, res) => {
+  try {
+    const { status } = req.body;
+    const pickup = pickupsService.updatePickupStatus(req.user.userId, Number(req.params.id), status);
+    res.json({ message: 'Status pickup diperbarui', pickup });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// Get pickup by ID
+// GET /api/pickups/:id
+app.get('/api/pickups/:id', verifyToken, (req, res) => {
+  const pickup = pickupsService.getPickupById(Number(req.params.id));
+  if (!pickup) return res.status(404).json({ error: 'Pickup tidak ditemukan' });
+  res.json(pickup);
+});
+
+// List all pickups (Admin)
+// GET /api/admin/pickups
+app.get('/api/admin/pickups', verifyToken, checkRole(['admin']), (req, res) => {
+  const pickups = pickupsService.getAllPickups();
+  res.json(pickups);
+});
+
+// Get pickup queue (Admin)
+// GET /api/admin/pickups/queue
+app.get('/api/admin/pickups/queue', verifyToken, checkRole(['admin']), (req, res) => {
+  const queue = pickupsService.getPickupQueue();
+  res.json(queue);
+});
+
+// Auto assign (Admin)
+// POST /api/admin/pickups/auto-assign
+app.post('/api/admin/pickups/auto-assign', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const results = pickupsService.autoAssign(req.user.userId);
+  res.json({ message: 'Auto assign selesai', results });
+}));
+
+// ==========================================
+// TAHAP 5: SHOWCASE, ORDERS, DONASI, SCHEDULER
+// ==========================================
+
+// --- SHOWCASE (Publik, FR-24/25/26) ---
+app.get('/api/showcase', (req, res) => {
+  const items = salesService.getShowcase({
+    kategori_id: req.query.kategori_id,
+    kondisi: req.query.kondisi,
+    q: req.query.q,
+    harga_min: req.query.harga_min,
+    harga_max: req.query.harga_max,
+    urut: req.query.urut,
+  });
+  res.json(items);
+});
+
+app.get('/api/showcase/:id', (req, res) => {
+  const item = salesService.getShowcaseDetail(Number(req.params.id));
+  if (!item) return res.status(404).json({ error: 'Barang tidak ditemukan atau tidak tayang' });
+  res.json(item);
+});
+
+// --- ORDERS (FR-27/28/29/31) ---
+app.post('/api/orders', verifyToken, checkRole(['pengguna']), asyncHandler(async (req, res) => {
+  try {
+    const order = salesService.createOrder(req.user.userId, req.body);
+    res.status(201).json({ message: 'Pesanan dibuat', order });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+app.get('/api/orders/my', verifyToken, checkRole(['pengguna']), (req, res) => {
+  res.json(salesService.getMyOrders(req.user.userId));
+});
+
+app.post('/api/orders/:id/confirm', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  try {
+    const order = salesService.confirmPayment(req.user.userId, Number(req.params.id));
+    res.json({ message: 'Pembayaran dikonfirmasi', order });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+app.post('/api/orders/:id/handover', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  try {
+    const order = salesService.handover(req.user.userId, Number(req.params.id));
+    res.json({ message: 'Serah terima dicatat', order });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// --- DONASI (FR-30) ---
+app.get('/api/admin/donations/candidates', verifyToken, checkRole(['admin']), (req, res) => {
+  res.json(salesService.getDonationCandidates());
+});
+
+app.get('/api/admin/donations/route/:itemId', verifyToken, checkRole(['admin']), (req, res) => {
+  try {
+    res.json(salesService.getDonationRoute(Number(req.params.itemId)));
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+app.post('/api/items/:id/donate', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  try {
+    const result = salesService.donateItem(req.user.userId, Number(req.params.id), req.body.partner_id);
+    res.json({ message: 'Donasi dicatat', ...result });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+}));
+
+// --- SCHEDULER MANUAL (Admin) ---
+app.post('/api/admin/jobs/run', verifyToken, checkRole(['admin']), (req, res) => {
+  const result = scheduler.runOnce();
+  res.json({ message: 'Scheduler dijalankan', result });
+});
+
+// ==========================================
+// ROUTE CONTOH: Proteksi per role (legacy Tahap 1)
+// ==========================================
 app.get('/api/admin/dashboard', verifyToken, checkRole(['admin']), (req, res) => {
   res.json({ message: 'Dashboard admin', user: req.user.role });
 });
 
-// Contoh endpoint hanya untuk petugas
-app.get('/api/petugas/barang', verifyToken, checkRole(['petugas', 'admin']), (req, res) => {
-  res.json({ message: 'Daftar barang untuk petugas', user: req.user.role });
-});
+app.get('/api/driver/armada', verifyToken, checkRole(['driver']), asyncHandler(async (req, res) => {
+  const positions = pickupsService.getFleetPositions(req.user.userId);
+  if (!positions) {
+    return res.status(404).json({ message: 'Armada tidak ditemukan untuk driver ini' });
+  }
+  res.json(positions);
+}));
 
-// Contoh endpoint hanya untuk driver
-app.get('/api/driver/armada', verifyToken, checkRole(['driver', 'admin']), (req, res) => {
-  res.json({ message: 'Informasi armada', user: req.user.role });
+// Admin: lihat semua armada
+app.get('/api/admin/fleets', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  res.json(pickupsService.getAllFleets());
+}));
+
+app.get('/api/petugas/barang-legacy', verifyToken, checkRole(['petugas', 'admin']), (req, res) => {
+  res.json({ message: 'Daftar barang untuk petugas', user: req.user.role });
 });
 
 // Contoh endpoint publik (bisa diakses tanpa login)
 app.get('/api/public/health', (req, res) => {
-  res.json({ status: 'ok', tahap: 1 });
+  res.json({ status: 'ok', tahap: 3 });
+});
+
+// ==========================================
+// ERROR HANDLER
+// ==========================================
+app.use((err, req, res, next) => {
+  console.error('[server] Error:', err);
+  res.status(500).json({ error: 'Internal server error', detail: err.message });
 });
 
 // ==========================================
 // START SERVER
 // ==========================================
+export function startServer() {
+  return app.listen(port, () => {
+    console.log(`[revolt] Server berjalan di http://localhost:${port}`);
+    console.log(`[revolt] Gunakan node --env-file=.env untuk load konfigurasi`);
+    console.log(`[revolt] Tahap 5: Penjualan, Pesanan, Aturan 15 Hari, Donasi`);
+    // Tahap 4: Mulai simulasi gerakan armada setiap 3 detik
+    pickupsService.startFleetMovement();
+    // Tahap 5: penjadwal berkala aturan 15 hari & batas bayar
+    scheduler.start();
+  });
+}
 
-app.listen(port, () => {
-  console.log(`[revolt] Server berjalan di http://localhost:${port}`);
-  console.log(`[revolt] Gunakan node --env-file=.env untuk load konfigurasi`);
-});
+// Auto-start only when run directly (not imported as module)
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startServer();
+}
 
 // Export untuk test (jika ada)
 export default app;
+import { ServiceService } from './services/service.js';
+const serviceService = new ServiceService(db, memory);
+
+// ... existing endpoints after admin dashboard ...
+
+// ==========================================
+// SERVICE & COMPONENTS (Tahap 6 Modul F & G)
+// ==========================================
+
+// POST /api/items/:id/service - Petugas catat langkah service
+// Role: petugas, admin
+app.post('/api/items/:id/service', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  const { langkah, hasil } = req.body;
+  if (!langkah || !hasil) {
+    return res.status(400).json({ error: 'langkah dan hasil wajib diisi' });
+  }
+  const result = serviceService.recordServiceStep(req.user.userId, Number(req.params.id), { langkah, hasil });
+  return res.json(result);
+}));
+
+// PUT /api/items/:id/service/undo - Undo last service step (Admin/Petugas)
+// Role: admin/petugas
+app.put('/api/items/:id/service/undo', verifyToken, checkRole(['admin', 'petugas']), asyncHandler(async (req, res) => {
+  try {
+    const result = serviceService.undoServiceStep(req.user.userId, Number(req.params.id));
+    return res.json(result);
+  } catch (e) {
+    return res.status(409).json({ error: e.message });
+  }
+}));
+
+// GET /api/items/:id/service - Get service job detail
+// Role: petugas/admin
+app.get('/api/items/:id/service', verifyToken, checkRole(['admin', 'petugas']), asyncHandler(async (req, res) => {
+  const job = serviceService.getServiceJob(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Service job not found' });
+  return res.json(job);
+}));
+
+// POST /api/items/:id/components - Petugas catat komponen hasil bongkar
+// Role: petugas
+app.post('/api/items/:id/components', verifyToken, checkRole(['petugas']), asyncHandler(async (req, res) => {
+  const { nama, kondisi, berat } = req.body;
+  const result = serviceService.addComponent(req.user.userId, Number(req.params.id), { nama, kondisi, berat });
+  res.status(201).json(result);
+}));
+
+// PUT /api/components/:id - Update component
+// Role: petugas/admin
+app.put('/api/components/:id', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  const { nama, kondisi, berat, harga, status } = req.body;
+  const result = serviceService.updateComponent(req.user.userId, Number(req.params.id), { nama, kondisi, berat, harga, status });
+  res.json(result);
+}));
+
+// DELETE /api/components/:id - Admin/hapus komponen
+// Role: admin
+app.delete('/api/components/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const result = serviceService.deleteComponent(req.user.userId, Number(req.params.id));
+  return res.json(result);
+}));
+
+// GET /api/parts - List parts for sale (TAYANG_PART status)
+// Role: public (no auth) - but let's require at least viewer role
+app.get('/api/parts', verifyToken, checkRole(['pengguna', 'petugas', 'admin', 'driver']), asyncHandler(async (req, res) => {
+  const parts = serviceService.getParts(req.query);
+  return res.json(parts);
+}));
+
+// GET /api/parts/:id - Detail part
+// Role: public
+app.get('/api/parts/:id', verifyToken, checkRole(['pengguna', 'petugas', 'admin', 'driver']), asyncHandler(async (req, res) => {
+  const part = serviceService.getPartDetail(Number(req.params.id));
+  if (!part) return res.status(404).json({ error: 'Part not found' });
+  return res.json(part);
+}));
+
+// Admin publish component to part page (alternative endpoint)
+// PUT /api/admin/components/:id/publish
+// Role: admin
+app.put('/api/admin/components/:id/publish', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const { harga } = req.body;
+  const result = serviceService.publishComponent(req.user.userId, Number(req.params.id), { harga });
+  return res.json(result);
+}));
+
+// Get components linked list for item
+// GET /api/items/:id/components - List teardown components
+// Role: petugas/admin
+app.get('/api/items/:id/components', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  const components = serviceService.getComponents(req.params.id);
+  return res.json(components);
+}));
+
+// Scheduler: run service & component jobs
+// POST /api/admin/jobs/service-run - Run scheduled service jobs
+// Role: admin
+app.post('/api/admin/jobs/service-run', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  // Process any pending service steps, auto-complete, etc.
+  // For now, return status
+  return res.json({ message: 'Service job scheduler endpoint' });
+}));
+
+// ==========================================
