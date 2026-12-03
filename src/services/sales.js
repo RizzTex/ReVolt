@@ -12,6 +12,162 @@ export class SalesService {
   }
 
   // ==========================================
+  // Stage 5 order API (compatible with current legacy schema)
+  // ==========================================
+  createPendingOrder({ itemId, buyerId }) {
+    if (!Number.isInteger(Number(itemId)) || Number(itemId) < 1 ||
+        !Number.isInteger(Number(buyerId)) || Number(buyerId) < 1) {
+      const error = new Error('itemId dan buyerId harus berupa ID valid');
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const item = this.db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
+    if (!item) {
+      const error = new Error('Barang tidak ditemukan');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (!['TAYANG_JUAL', 'DIPESAN'].includes(item.status)) {
+      const error = new Error('Barang tidak sedang TAYANG_JUAL');
+      error.statusCode = 409;
+      throw error;
+    }
+
+    const key = `item:${itemId}`;
+    const queue = this.memory.getQueueOrders(key);
+    if (queue.toArray().some(order => order.pembeli_id === Number(buyerId) || order.buyer_id === Number(buyerId))) {
+      const error = new Error('Pesanan aktif untuk barang ini sudah ada');
+      error.statusCode = 409;
+      throw error;
+    }
+
+    const columns = this.db.prepare('PRAGMA table_info(orders)').all();
+    const has = name => columns.some(column => column.name === name);
+    const legacy = !has('buyer_id');
+    const buyerColumn = legacy ? 'pembeli_id' : 'buyer_id';
+    const deadlineColumn = legacy ? 'batas_bayar' : 'payment_deadline';
+    const pendingStatus = legacy ? 'MENUNGGU_BAYAR' : 'PENDING_PAYMENT';
+    const deadline = new Date(Date.now() + ORDER_EXPIRY_MS).toISOString();
+    const insertColumns = ['item_id', buyerColumn];
+    const values = [Number(itemId), Number(buyerId)];
+    if (has('seller_id')) { insertColumns.push('seller_id'); values.push(item.owner_id); }
+    if (has('jenis')) { insertColumns.push('jenis'); values.push('item'); }
+    if (has('component_id')) { insertColumns.push('component_id'); values.push(null); }
+    if (has('status')) { insertColumns.push('status'); values.push(pendingStatus); }
+    if (has('amount')) { insertColumns.push('amount'); values.push(item.harga || 0); }
+    if (has(deadlineColumn)) { insertColumns.push(deadlineColumn); values.push(deadline); }
+
+    const trx = this.db.transaction(() => {
+      const placeholders = insertColumns.map(() => '?').join(', ');
+      const result = this.db.prepare(
+        `INSERT INTO orders (${insertColumns.join(', ')}) VALUES (${placeholders})`
+      ).run(...values);
+      this.db.prepare("UPDATE items SET status = 'DIPESAN', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .run(itemId);
+      return Number(result.lastInsertRowid);
+    });
+    const orderId = trx();
+    const order = {
+      id: orderId,
+      item_id: Number(itemId),
+      buyer_id: Number(buyerId),
+      seller_id: item.owner_id,
+      amount: item.harga || 0,
+      status: 'PENDING_PAYMENT',
+      payment_deadline: deadline,
+    };
+    queue.enqueue(order);
+    return order;
+  }
+
+  payOrder(orderId, buyerId) {
+    const columns = this.db.prepare('PRAGMA table_info(orders)').all();
+    const has = name => columns.some(column => column.name === name);
+    const buyerColumn = has('buyer_id') ? 'buyer_id' : 'pembeli_id';
+    const order = this.db.prepare(`SELECT * FROM orders WHERE id = ? AND ${buyerColumn} = ?`)
+      .get(orderId, buyerId);
+    if (!order) {
+      const error = new Error('Pesanan tidak ditemukan');
+      error.statusCode = 404;
+      throw error;
+    }
+    const legacy = !has('buyer_id');
+    const pendingStatus = legacy ? 'MENUNGGU_BAYAR' : 'PENDING_PAYMENT';
+    if (order.status !== pendingStatus) {
+      const error = new Error('Pesanan tidak menunggu pembayaran');
+      error.statusCode = 409;
+      throw error;
+    }
+    const paidStatus = legacy ? 'DIBAYAR' : 'PAYMENT_VERIFIED';
+    const paidAt = has('paid_at') ? ', paid_at = CURRENT_TIMESTAMP' : '';
+    const transaction = this.db.transaction(() => {
+      this.db.prepare(`UPDATE orders SET status = ?${paidAt} WHERE id = ?`).run(paidStatus, orderId);
+      if (order.item_id != null) {
+        this.db.prepare("UPDATE items SET status = 'TERJUAL', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .run(order.item_id);
+      }
+    });
+    transaction();
+    return { ...order, id: Number(order.id), status: 'PAYMENT_VERIFIED' };
+  }
+
+  getOrderQueue(itemId) {
+    return this.memory.getQueueOrders(`item:${itemId}`);
+  }
+
+  cancelExpiredOrders() {
+    const columns = this.db.prepare('PRAGMA table_info(orders)').all();
+    const has = name => columns.some(column => column.name === name);
+    const legacy = !has('buyer_id');
+    const deadlineColumn = legacy ? 'batas_bayar' : 'payment_deadline';
+    const pendingStatus = legacy ? 'MENUNGGU_BAYAR' : 'PENDING_PAYMENT';
+    const canceledStatus = legacy ? 'EXPIRED' : 'CANCELED_REFUNDED';
+    const expired = this.db.prepare(`
+      SELECT * FROM orders
+      WHERE status = ? AND ${deadlineColumn} IS NOT NULL
+        AND datetime(${deadlineColumn}) <= datetime('now')
+      ORDER BY ${deadlineColumn}, id
+    `).all(pendingStatus);
+    let canceled = 0;
+
+    for (const order of expired) {
+      const queue = this.getOrderQueue(order.item_id);
+      const next = queue.toArray().find(entry => entry.id !== order.id && entry.order_id !== order.id);
+      const transaction = this.db.transaction(() => {
+        this.db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(canceledStatus, order.id);
+        if (next) {
+          this.db.prepare(`UPDATE orders SET status = ?, ${deadlineColumn} = ? WHERE id = ?`)
+            .run(pendingStatus, new Date(Date.now() + ORDER_EXPIRY_MS).toISOString(), next.id || next.order_id);
+          if (order.item_id != null) {
+            this.db.prepare("UPDATE items SET status = 'DIPESAN', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+              .run(order.item_id);
+          }
+        } else if (order.item_id != null) {
+          this.db.prepare("UPDATE items SET status = 'TAYANG_JUAL', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .run(order.item_id);
+        }
+      });
+      transaction();
+      queue.removeWhere(entry => entry.id === order.id || entry.order_id === order.id);
+      if (next) {
+        next.status = 'PENDING_PAYMENT';
+        next.payment_deadline = new Date(Date.now() + ORDER_EXPIRY_MS).toISOString();
+      }
+      canceled++;
+    }
+    return canceled;
+  }
+
+  getSalesOrders(userId, isAdmin = false) {
+    const columns = this.db.prepare('PRAGMA table_info(orders)').all();
+    const buyerColumn = columns.some(column => column.name === 'buyer_id') ? 'buyer_id' : 'pembeli_id';
+    return isAdmin
+      ? this.db.prepare('SELECT * FROM orders ORDER BY id DESC').all()
+      : this.db.prepare(`SELECT * FROM orders WHERE ${buyerColumn} = ? ORDER BY id DESC`).all(userId);
+  }
+
+  // ==========================================
   // SHOWCASE (FR-24, FR-25, FR-26)
   // ==========================================
   getShowcase(filters = {}) {
@@ -90,7 +246,11 @@ export class SalesService {
   // ==========================================
   // ORDERS (FR-27, FR-28)
   // ==========================================
-  createOrder(buyerId, { item_id, component_id, jenis }) {
+  createOrder(buyerId, { item_id, component_id, jenis } = {}) {
+    // Form baru (Tahap 5): createOrder({ itemId, buyerId })
+    if (buyerId && typeof buyerId === 'object') {
+      return this.createPendingOrder({ itemId: buyerId.itemId, buyerId: buyerId.buyerId });
+    }
     if (!jenis || !['item', 'part'].includes(jenis)) {
       throw new Error('jenis pesanan harus item atau part');
     }

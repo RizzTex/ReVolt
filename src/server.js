@@ -10,7 +10,7 @@ import { Memory } from './memory.js';
 import { ItemsService } from './services/items.js';
 import { PickupsService } from './services/pickups.js';
 import { SalesService } from './services/sales.js';
-import { Scheduler } from './services/scheduler.js';
+import { Scheduler, startScheduler } from './services/scheduler.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const uploadDir = path.join(__dirname, '..', 'uploads');
@@ -450,8 +450,9 @@ export function startServer() {
     console.log(`[revolt] Tahap 5: Penjualan, Pesanan, Aturan 15 Hari, Donasi`);
     // Tahap 4: Mulai simulasi gerakan armada setiap 3 detik
     pickupsService.startFleetMovement();
-    // Tahap 5: penjadwal berkala aturan 15 hari & batas bayar
+    // Tahap 5: penjadwal batas bayar dan listing 15 hari
     scheduler.start();
+    startScheduler(db, memory);
   });
 }
 

@@ -55,6 +55,8 @@ async function request(method, endpoint, token, data = null, files = null) {
 // ==========================================
 // CLEANUP: Reset database state before tests
 // ==========================================
+// CLEANUP: Reset database state before tests
+// ==========================================
 function cleanupTestData() {
   // Reset data tables (child tables first due to FK constraints)
   db.prepare('DELETE FROM pickups').run();
@@ -69,37 +71,53 @@ function cleanupTestData() {
   db.prepare('DELETE FROM metal_scans').run();
   db.prepare('DELETE FROM metal_lots').run();
   db.prepare('DELETE FROM items').run();
+  db.prepare('DELETE FROM orders').run();
+  db.prepare('DELETE FROM activity_log').run();
 
-  // Reset fleets to initial state (IDLE at posko P1)
-  db.prepare("UPDATE fleets SET status = 'IDLE', node_id = 'P1', idle_sejak = CURRENT_TIMESTAMP").run();
-  // Ensure fleet node_ids are correct per seed
+  // Reset fleets to initial state
+  db.prepare("UPDATE fleets SET status = 'IDLE', idle_sejak = CURRENT_TIMESTAMP").run();
   db.prepare("UPDATE fleets SET node_id = 'P1' WHERE id = 1").run();
   db.prepare("UPDATE fleets SET node_id = 'R5' WHERE id = 2").run();
   db.prepare("UPDATE fleets SET node_id = 'R2' WHERE id = 3").run();
   db.prepare("UPDATE fleets SET node_id = 'R4' WHERE id = 4").run();
 }
 
-// ==========================================
+// Seed DB
+async function runSeed(dbPath) {
+  const { spawnSync } = await import('node:child_process');
+  const sp = spawnSync('node', ['--env-file=.env', 'db/seed.js'], {
+    cwd: process.cwd(),
+    env: { ...process.env, DB_PATH: dbPath, JWT_SECRET: 'test-secret', BCRYPT_ROUNDS: '4' },
+    encoding: 'utf8'
+  });
+  if (sp.status !== 0) throw new Error('Seed gagal: ' + sp.stderr);
+}
+
 // SETUP & TEARDOWN
-// ==========================================
 before(async () => {
   // Set env untuk test
   process.env.DB_PATH = DB_PATH;
   process.env.JWT_SECRET = 'test-secret';
   process.env.BCRYPT_ROUNDS = '4';
 
-  // Koneksi ke DB utama (sudah di-seed)
+  // Bersihkan file DB lama kalau ada
+  try { fs.unlinkSync(DB_PATH); } catch {}
+
+  // Seed DB
+  await runSeed(DB_PATH);
+
+  // Koneksi ke DB
   db = new Database(DB_PATH);
 
-  // Bersihkan data dari run test sebelumnya SEBELUM import server (server loadAll baca DB)
+  // Bersihkan data dari run test sebelumnya SEBELUM import server
   cleanupTestData();
 
-  // Import services (dynamic karena ES module) - SELAIN import server, agar loadAll baca DB bersih
+  // Import services (dynamic karena ES module)
   const { memory: serverMemory, pickupsService: serverPickupsService } = await import('../src/server.js');
   memory = serverMemory;
   pickupsService = serverPickupsService;
 
-  // Bersihkan in-memory queue setelah import (server sudah loadAll, tapi DB udah bersih)
+  // Bersihkan in-memory queue setelah import
   memory.queues.pickup.clear();
 
   // Ambil user yang sudah ada dari seed
@@ -110,7 +128,7 @@ before(async () => {
     }
   }
 
-  // Kategori dari seed
+  // Kategori dari seed (trees_kategori.id)
   testKategoriIds.Laptop = 6;
   testKategoriIds.Baterai = 15;
 
@@ -123,6 +141,7 @@ before(async () => {
 after(async () => {
   if (server) server.close();
   if (db) db.close();
+  try { fs.unlinkSync(DB_PATH); } catch {}
 });
 
 // Reset state sebelum SETIAP test (isolasi)

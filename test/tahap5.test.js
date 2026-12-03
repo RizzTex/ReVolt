@@ -4,10 +4,12 @@ import assert from 'node:assert';
 import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'node:url';
+import fs from 'fs';
 import jwt from 'jsonwebtoken';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
-const DB_PATH = path.join(__dirname, '..', 'revolt.sqlite');
+// Temp DB unik per run (seperti tahap3)
+const DB_PATH = path.join(__dirname, '..', `revolt-tahap5-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`);
 
 let db;
 let memory;
@@ -54,6 +56,18 @@ before(async () => {
   process.env.JWT_SECRET = 'test-secret';
   process.env.BCRYPT_ROUNDS = '4';
 
+  // Bersihkan file DB lama kalau ada
+  try { fs.unlinkSync(DB_PATH); } catch {}
+
+  // Seed DB
+  const { spawnSync } = await import('node:child_process');
+  const sp = spawnSync('node', ['--env-file=.env', 'db/seed.js'], {
+    cwd: process.cwd(),
+    env: { ...process.env, DB_PATH, JWT_SECRET: 'test-secret', BCRYPT_ROUNDS: '4' },
+    encoding: 'utf8'
+  });
+  if (sp.status !== 0) throw new Error('Seed gagal: ' + sp.stderr);
+
   db = new Database(DB_PATH);
 
   const userRows = db.prepare('SELECT id, email, role FROM users').all();
@@ -93,6 +107,7 @@ before(async () => {
 after(async () => {
   if (server) server.close();
   if (db) db.close();
+  try { fs.unlinkSync(DB_PATH); } catch {}
 });
 
 // ==========================================
@@ -477,5 +492,26 @@ describe('Tahap 5: Penjualan, Pesanan, Aturan 15 Hari, Donasi', () => {
     const item = await request('GET', `/api/items/${itemId}`, testUsers.admin.token);
     assert.ok(item.body.hari_tertunda >= 1);
     assert.strictEqual(item.body.status, 'DIPESAN'); // tidak SIAP_DONASI karena pesanan aktif
+  });
+
+  it('9.1 Scheduler expires listings older than 15 days and logs change', async () => {
+    const item = db.prepare(`
+      INSERT INTO items (owner_id, kategori_id, judul, kondisi_pengguna, cara_serah, status, created_at)
+      VALUES (?, ?, ?, ?, ?, 'TAYANG_JUAL', datetime('now', '-16 days'))
+    `).run(testUsers.pengguna.id, testKategoriIds.Laptop, 'Listing lama', 'berfungsi_baik', 'antar_jemput');
+    const itemId = Number(item.lastInsertRowid);
+    const { checkExpiredListings } = await import('../src/services/scheduler.js');
+
+    checkExpiredListings(db, memory);
+
+    assert.strictEqual(db.prepare('SELECT status FROM items WHERE id = ?').get(itemId).status, 'SIAP_DONASI');
+    const log = db.prepare(`
+      SELECT aksi, data_sebelum, data_sesudah FROM activity_log
+      WHERE item_id = ? AND aksi = 'ITEM_EXPIRED_LISTING'
+    `).get(itemId);
+    assert.ok(log);
+    assert.deepStrictEqual(JSON.parse(log.data_sebelum), { status: 'TAYANG_JUAL' });
+    assert.deepStrictEqual(JSON.parse(log.data_sesudah), { status: 'SIAP_DONASI' });
+    assert.strictEqual(memory.peekStack(testUsers.admin.id).item_id, itemId);
   });
 });
