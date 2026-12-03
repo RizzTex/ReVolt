@@ -10,7 +10,8 @@ import { Memory } from './memory.js';
 import { ItemsService } from './services/items.js';
 import { PickupsService } from './services/pickups.js';
 import { SalesService } from './services/sales.js';
-import { Scheduler, startScheduler } from './services/scheduler.js';
+import { DonationService } from './services/donation.js';
+import { Scheduler } from './services/scheduler.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const uploadDir = path.join(__dirname, '..', 'uploads');
@@ -41,6 +42,7 @@ memory.loadAll();
 const itemsService = new ItemsService(db, memory);
 const pickupsService = new PickupsService(db, memory);
 const salesService = new SalesService(db, memory);
+const donationService = new DonationService(db, memory);
 const scheduler = new Scheduler(salesService);
 // Export services for tests
 export { pickupsService };
@@ -248,7 +250,7 @@ app.post('/api/admin/barang/:id/keputusan', verifyToken, checkRole(['admin']), a
     const item = itemsService.makeDecision(req.user.userId, Number(req.params.id), { keputusan, harga });
     res.json({ message: 'Keputusan disimpan', item });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    res.status(e.statusCode || 400).json({ error: e.message });
   }
 }));
 
@@ -259,7 +261,7 @@ app.put('/api/admin/barang/:id/undo', verifyToken, checkRole(['admin']), asyncHa
     const item = itemsService.undoAction(req.user.userId, Number(req.params.id));
     res.json({ message: 'Aksi dibatalkan (undo)', item });
   } catch (e) {
-    res.status(400).json({ error: e.message });
+    res.status(e.statusCode || 400).json({ error: e.message });
   }
 }));
 
@@ -376,22 +378,23 @@ app.post('/api/orders/:id/handover', verifyToken, checkRole(['admin']), asyncHan
 }));
 
 // --- DONASI (FR-30) ---
-app.get('/api/admin/donations/candidates', verifyToken, checkRole(['admin']), (req, res) => {
-  res.json(salesService.getDonationCandidates());
+app.get('/api/admin/donation/candidates', verifyToken, checkRole(['admin']), (req, res) => {
+  res.json(donationService.getCandidates());
 });
 
-app.get('/api/admin/donations/route/:itemId', verifyToken, checkRole(['admin']), (req, res) => {
+app.get('/api/admin/donation/route/:itemId', verifyToken, checkRole(['admin']), (req, res) => {
   try {
-    res.json(salesService.getDonationRoute(Number(req.params.itemId)));
+    res.json(donationService.getRoute(Number(req.params.itemId)));
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
 });
 
-app.post('/api/items/:id/donate', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+app.post('/api/admin/donation', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
   try {
-    const result = salesService.donateItem(req.user.userId, Number(req.params.id), req.body.partner_id);
-    res.json({ message: 'Donasi dicatat', ...result });
+    const { item_id, partner_id } = req.body;
+    const result = donationService.donate(req.user.userId, Number(item_id), Number(partner_id));
+    res.status(201).json({ message: 'Donasi dicatat', ...result });
   } catch (e) {
     res.status(400).json({ error: e.message });
   }
@@ -450,9 +453,8 @@ export function startServer() {
     console.log(`[revolt] Tahap 5: Penjualan, Pesanan, Aturan 15 Hari, Donasi`);
     // Tahap 4: Mulai simulasi gerakan armada setiap 3 detik
     pickupsService.startFleetMovement();
-    // Tahap 5: penjadwal batas bayar dan listing 15 hari
+    // Tahap 5: penjadwal batas bayar dan listing 15 hari (satu-satunya scheduler)
     scheduler.start();
-    startScheduler(db, memory);
   });
 }
 

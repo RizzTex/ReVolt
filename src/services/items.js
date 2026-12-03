@@ -298,6 +298,16 @@ export class ItemsService {
       throw new Error('Keputusan tidak valid');
     }
 
+    // SPEC 6.6/11: barang B3 tidak boleh ditayangkan untuk dijual (409)
+    if (keputusan === 'TAYANG_JUAL') {
+      const kategori = this.db.prepare('SELECT is_b3 FROM trees_kategori WHERE id = ?').get(item.kategori_id);
+      if (item.is_b3 === 1 || kategori?.is_b3 === 1) {
+        const error = new Error('Barang B3 tidak dapat diputuskan TAYANG_JUAL');
+        error.statusCode = 409;
+        throw error;
+      }
+    }
+
     let newStatus;
     switch (keputusan) {
       case 'TAYANG_JUAL': newStatus = 'TAYANG_JUAL'; break;
@@ -347,16 +357,23 @@ export class ItemsService {
   // PUT /api/admin/barang/:id/undo
   // ==========================================
   undoAction(userId, itemId) {
-    const action = this.memory.popStack(userId);
-    if (!action) throw new Error('Tidak ada aksi yang bisa di-undo');
+    const item = this.db.prepare('SELECT id, status FROM items WHERE id = ?').get(itemId);
+    if (!item) throw new Error('Barang tidak ditemukan');
 
-    // Cek apakah aksi terakhir berkaitan dengan item ini
+    // SPEC 6.5/11: undo ditolak (409) bila barang sudah diproses pihak berikutnya
+    if (['TERJUAL', 'DIPESAN', 'SIAP_DONASI', 'DIDONASIKAN', 'SELESAI'].includes(item.status)) {
+      const error = new Error(`Barang sudah diproses (status: ${item.status}), undo ditolak`);
+      error.statusCode = 409;
+      throw error;
+    }
+
+    // Peek dulu: jangan pop sebelum validasi lolos
+    const action = this.memory.peekStack(userId);
+    if (!action) throw new Error('Tidak ada aksi yang bisa di-undo');
     if (action.item_id !== itemId) {
-      // Kembalikan ke stack
-      const stack = this.memory.getStack(userId);
-      stack.items.unshift(action); // push kembali (Stack pakai array internal)
       throw new Error('Aksi terakhir tidak berkaitan dengan barang ini');
     }
+    this.memory.popStack(userId);
 
     // Rollback status di DB
     const prevStatus = action.data_sebelum?.status;

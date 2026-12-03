@@ -422,81 +422,18 @@ export class SalesService {
   }
 
   // ==========================================
-  // DONASI (FR-30)
-  // ==========================================
-  getDonationCandidates() {
-    const rows = this.db.prepare(`
-      SELECT i.*, k.name AS kategori_nama
-      FROM items i
-      LEFT JOIN trees_kategori k ON i.kategori_id = k.id
-      WHERE i.status = 'SIAP_DONASI'
-      ORDER BY i.tayang_at ASC
-    `).all();
-    return rows;
-  }
-
-  getDonationRoute(itemId) {
-    const item = this.db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
-    if (!item) throw new Error('Barang tidak ditemukan');
-
-    // Cari mitra dari query atau default
-    const partners = this.db.prepare('SELECT * FROM partners').all();
-    if (partners.length === 0) throw new Error('Belum ada mitra penerima');
-
-    return partners.map(p => {
-      const { dist, prev } = this.memory.graph.dijkstra('P1');
-      const path = this.memory.graph.pathTo(prev, p.node_id);
-      const distance = dist && typeof dist.get === 'function' ? dist.get(p.node_id) : dist?.[p.node_id];
-      return { partner_id: p.id, nama: p.nama, node_id: p.node_id, jarak: distance ?? null, rute: path };
-    });
-  }
-
-  donateItem(adminId, itemId, partnerId) {
-    const item = this.db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
-    if (!item) throw new Error('Barang tidak ditemukan');
-    if (item.status !== 'SIAP_DONASI') throw new Error('Barang belum SIAP_DONASI');
-
-    const partner = this.db.prepare('SELECT * FROM partners WHERE id = ?').get(partnerId);
-    if (!partner) throw new Error('Mitra tidak ditemukan');
-
-    const trx = this.db.transaction(() => {
-      this.db.prepare(
-        "UPDATE items SET status = 'DIDONASIKAN', updated_at = CURRENT_TIMESTAMP WHERE id = ?"
-      ).run(itemId);
-      this.db.prepare(
-        'INSERT INTO donations (item_id, partner_id) VALUES (?, ?)'
-      ).run(itemId, partnerId);
-      this._log(adminId, 'DONASI', itemId, { status: 'SIAP_DONASI' }, { status: 'DIDONASIKAN', partner_id: partnerId });
-      this._addHistory(itemId, 'DONASI', adminId, { status: 'DIDONASIKAN', partner_id: partnerId });
-    });
-    trx();
-
-    // Rute Dijkstra P1 -> mitra
-    const { dist, prev } = this.memory.graph.dijkstra('P1');
-    const path = this.memory.graph.pathTo(prev, partner.node_id);
-    const distance = dist && typeof dist.get === 'function' ? dist.get(partner.node_id) : dist?.[partner.node_id];
-
-    return {
-      item_id: itemId,
-      partner_id: partnerId,
-      partner_nama: partner.nama,
-      node_id: partner.node_id,
-      jarak: distance ?? null,
-      rute: path,
-      status: 'DIDONASIKAN',
-    };
-  }
-
-  // ==========================================
   // SCHEDULER: aturan 15 hari & batas bayar
   // ==========================================
   runScheduledJobs() {
     const result = { expiredOrders: 0, readyForDonation: 0, processedOrders: 0 };
 
     // --- 1. Pesanan terdepan lewat batas bayar -> dequeue, proses berikutnya ---
+    // Bandingkan epoch: batas_bayar disimpan sebagai ISO ('...T..Z'), lebih besar dari
+    // datetime('now') secara string di hari yang sama (QA #3).
     const expired = this.db.prepare(`
       SELECT * FROM orders
-      WHERE status = 'MENUNGGU_BAYAR' AND batas_bayar IS NOT NULL AND batas_bayar < datetime('now')
+      WHERE status = 'MENUNGGU_BAYAR' AND batas_bayar IS NOT NULL
+        AND strftime('%s', batas_bayar) < strftime('%s', 'now')
     `).all();
 
     for (const order of expired) {
@@ -581,12 +518,23 @@ export class SalesService {
         "SELECT julianday('now') - julianday(?) AS d"
       ).get(item.tayang_at).d;
       if (elapsed - (item.hari_tertunda || 0) >= LISTING_DAYS) {
+        const admin = this.db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get();
+        const before = { status: item.status };
+        const after = { status: 'SIAP_DONASI' };
         const trx = this.db.transaction(() => {
           this.db.prepare(
             "UPDATE items SET status = 'SIAP_DONASI', updated_at = CURRENT_TIMESTAMP WHERE id = ?"
           ).run(item.id);
-          this._log(1, 'SIAP_DONASI', item.id, { status: 'TAYANG_JUAL' }, { status: 'SIAP_DONASI' });
-          this._addHistory(item.id, 'SIAP_DONASI', null, { status: 'SIAP_DONASI' });
+          // Notifikasi admin: stack + activity_log ITEM_EXPIRED_LISTING (QA #5)
+          if (admin) {
+            this.memory.pushStack(admin.id, {
+              aksi: 'ITEM_EXPIRED_LISTING',
+              data_sebelum: before,
+              data_sesudah: after,
+              item_id: item.id,
+            });
+          }
+          this._addHistory(item.id, 'SIAP_DONASI', null, after);
         });
         trx();
         result.readyForDonation++;

@@ -41,20 +41,6 @@ export function checkExpiredListings(db, memory) {
   return expired;
 }
 
-// Jalankan checkExpiredListings tiap intervalMs (default 1 jam).
-export function startScheduler(db, memory, intervalMs = 60 * 60 * 1000) {
-  const timer = setInterval(() => {
-    try {
-      const n = checkExpiredListings(db, memory);
-      if (n > 0) console.log(`[scheduler] ${n} barang -> SIAP_DONASI`);
-    } catch (e) {
-      console.error('[scheduler] gagal cek kadaluarsa listing:', e.message);
-    }
-  }, intervalMs);
-  if (timer.unref) timer.unref(); // jangan blok proses node
-  return timer;
-}
-
 export class Scheduler {
   constructor(salesService, intervalMs = 60 * 60 * 1000) {
     this.sales = salesService;

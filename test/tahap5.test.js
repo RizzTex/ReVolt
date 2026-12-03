@@ -361,29 +361,59 @@ describe('Tahap 5: Penjualan, Pesanan, Aturan 15 Hari, Donasi', () => {
     assert.strictEqual(item.body.status, 'SIAP_DONASI');
 
     // Cek kandidat donasi
-    const cands = await request('GET', '/api/admin/donations/candidates', testUsers.admin.token);
+    const cands = await request('GET', '/api/admin/donation/candidates', testUsers.admin.token);
     assert.ok(cands.body.find(x => x.id === itemId));
 
-    // Cek rute donasi (Dijkstra P1 -> M1)
-    const route = await request('GET', `/api/admin/donations/route/${itemId}`, testUsers.admin.token);
+    // Cek rute donasi: Dijkstra P1 -> M1 / M2 (SPEC 8.1)
+    const route = await request('GET', `/api/admin/donation/route/${itemId}`, testUsers.admin.token);
     assert.strictEqual(route.status, 200);
-    assert.ok(route.body.length > 0);
+    assert.strictEqual(route.body.length, 2);
     const m1 = route.body.find(r => r.partner_id === 1); // M1 dari seed
     assert.ok(m1);
-    assert.ok(m1.rute && m1.rute.includes('P1'));
-    assert.ok(m1.jarak !== null);
+    assert.strictEqual(m1.node_id, 'M1');
+    assert.deepStrictEqual(m1.rute, ['P1', 'R5', 'M1']);
+    assert.strictEqual(m1.jarak, 12.5); // P1-R5-M1
+
+    const m2 = route.body.find(r => r.partner_id === 2); // M2 dari seed
+    assert.ok(m2);
+    assert.strictEqual(m2.node_id, 'M2');
+    // SPEC 8.1: R5–M2 = 7.0 => 13.0. Seri dgn P1–R6–M2 (4.0+9.0), jalur mana pun sah.
+    assert.strictEqual(m2.jarak, 13.0);
 
     // Donasikan
-    const don = await request('POST', `/api/items/${itemId}/donate`, testUsers.admin.token, {
+    const don = await request('POST', '/api/admin/donation', testUsers.admin.token, {
+      item_id: itemId,
       partner_id: 1,
     });
-    assert.strictEqual(don.status, 200);
+    assert.strictEqual(don.status, 201);
     assert.strictEqual(don.body.status, 'DIDONASIKAN');
-    assert.ok(don.body.rute);
-    assert.ok(don.body.jarak !== null);
+    assert.deepStrictEqual(don.body.rute, ['P1', 'R5', 'M1']);
+    assert.strictEqual(don.body.jarak, 12.5);
+
+    // donations tercatat
+    const donation = db.prepare('SELECT * FROM donations WHERE item_id = ?').get(itemId);
+    assert.ok(donation);
+    assert.strictEqual(donation.partner_id, 1);
 
     const final = await request('GET', `/api/items/${itemId}`, testUsers.admin.token);
     assert.strictEqual(final.body.status, 'DIDONASIKAN');
+  });
+
+  it('6.2 Donasi ditolak bila barang bukan SIAP_DONASI', async () => {
+    const res = await request('POST', '/api/admin/donation', testUsers.admin.token, {
+      item_id: showcaseItemId, // sudah SELESAI
+      partner_id: 1,
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.includes('SIAP_DONASI'));
+  });
+
+  it('6.3 Rute donasi mitra tak dikenal ditolak', async () => {
+    const res = await request('POST', '/api/admin/donation', testUsers.admin.token, {
+      item_id: showcaseItemId,
+      partner_id: 999,
+    });
+    assert.strictEqual(res.status, 400);
   });
 
   // ---------------------------------------------------------
@@ -445,6 +475,49 @@ describe('Tahap 5: Penjualan, Pesanan, Aturan 15 Hari, Donasi', () => {
     const myOrder = updated.body.find(o => o.item_id === itemId);
     assert.ok(myOrder);
     // order2 sekarang harus jadi terdepan
+  });
+
+  it('7.2 Batas bayar ISO (Z) expired di hari yang sama — compare epoch', async () => {
+    const testFile = new File(['img'], 'iso.jpg', { type: 'image/jpeg' });
+    const up = await request('POST', '/api/pengguna/donasi', testUsers.pengguna.token, {
+      kategori_id: testKategoriIds.Monitor,
+      judul: 'Monitor ISO Expired',
+      deskripsi: 'Test ISO deadline',
+      kondisi_pengguna: 'berfungsi_baik',
+      cara_serah: 'antar_jemput',
+    }, [testFile]);
+    const itemId = up.body.item.id;
+
+    await request('POST', `/api/petugas/barang/${itemId}/terima`, testUsers.petugas.token);
+    await request('POST', `/api/petugas/barang/${itemId}/cek`, testUsers.petugas.token);
+    await request('POST', '/api/petugas/inspeksi', testUsers.petugas.token, {
+      item_id: itemId,
+      kondisi_aktual: 'berfungsi_baik',
+      rekomendasi: 'jual',
+      usulan_harga: 700000,
+    });
+    await request('POST', `/api/admin/barang/${itemId}/keputusan`, testUsers.admin.token, {
+      keputusan: 'TAYANG_JUAL',
+      harga: 900000,
+    });
+
+    const order = await request('POST', '/api/orders', testUsers.penggunaThird.token, {
+      item_id: itemId,
+      jenis: 'item',
+    });
+    assert.strictEqual(order.status, 201);
+
+    // Deadline ISO persis seperti yang ditulis createPendingOrder
+    db.prepare('UPDATE orders SET batas_bayar = ? WHERE id = ?')
+      .run(new Date(Date.now() - 60 * 1000).toISOString(), order.body.order.id);
+
+    const sched = await request('POST', '/api/admin/jobs/run', testUsers.admin.token);
+    assert.strictEqual(sched.status, 200);
+
+    const row = db.prepare('SELECT status FROM orders WHERE id = ?').get(order.body.order.id);
+    assert.strictEqual(row.status, 'EXPIRED');
+    const item = await request('GET', `/api/items/${itemId}`, testUsers.admin.token);
+    assert.strictEqual(item.body.status, 'TAYANG_JUAL');
   });
 
   // ---------------------------------------------------------
@@ -513,5 +586,123 @@ describe('Tahap 5: Penjualan, Pesanan, Aturan 15 Hari, Donasi', () => {
     assert.deepStrictEqual(JSON.parse(log.data_sebelum), { status: 'TAYANG_JUAL' });
     assert.deepStrictEqual(JSON.parse(log.data_sesudah), { status: 'SIAP_DONASI' });
     assert.strictEqual(memory.peekStack(testUsers.admin.id).item_id, itemId);
+  });
+
+  // ---------------------------------------------------------
+  // 10. SPEC §11: B3 tidak boleh TAYANG_JUAL (409)
+  // ---------------------------------------------------------
+  it('10.1 Barang B3 -> keputusan TAYANG_JUAL ditolak 409', async () => {
+    const testFile = new File(['img'], 'b3.jpg', { type: 'image/jpeg' });
+    const up = await request('POST', '/api/pengguna/donasi', testUsers.pengguna.token, {
+      kategori_id: 15, // Baterai & Power Bank (is_b3 = 1)
+      judul: 'Baterai Bekas',
+      deskripsi: 'B3',
+      kondisi_pengguna: 'tidak_berfungsi',
+      cara_serah: 'antar_jemput',
+    }, [testFile]);
+    assert.strictEqual(up.status, 201);
+    const itemId = up.body.item.id;
+    assert.strictEqual(up.body.item.is_b3, 1);
+
+    await request('POST', `/api/petugas/barang/${itemId}/terima`, testUsers.petugas.token);
+    await request('POST', `/api/petugas/barang/${itemId}/cek`, testUsers.petugas.token);
+    await request('POST', '/api/petugas/inspeksi', testUsers.petugas.token, {
+      item_id: itemId,
+      kondisi_aktual: 'tidak_berfungsi',
+      rekomendasi: 'daur_ulang',
+      usulan_harga: 0,
+    });
+
+    const res = await request('POST', `/api/admin/barang/${itemId}/keputusan`, testUsers.admin.token, {
+      keputusan: 'TAYANG_JUAL',
+      harga: 100000,
+    });
+    assert.strictEqual(res.status, 409);
+    assert.ok(res.body.error.includes('B3'));
+
+    // Status tidak berubah
+    const item = await request('GET', `/api/items/${itemId}`, testUsers.admin.token);
+    assert.strictEqual(item.body.status, 'MENUNGGU_KEPUTUSAN');
+    assert.strictEqual(db.prepare('SELECT COUNT(*) c FROM decisions WHERE item_id = ?').get(itemId).c, 0);
+
+    // Keputusan non-jual tetap boleh
+    const ok = await request('POST', `/api/admin/barang/${itemId}/keputusan`, testUsers.admin.token, {
+      keputusan: 'DAUR_ULANG',
+    });
+    assert.strictEqual(ok.status, 200);
+    assert.strictEqual(ok.body.item.status, 'DAUR_ULANG');
+  });
+
+  // ---------------------------------------------------------
+  // 11. SPEC §11: undo ditolak 409 bila barang sudah diproses
+  // ---------------------------------------------------------
+  it('11.1 Undo ditolak 409 setelah barang TERJUAL', async () => {
+    const testFile = new File(['img'], 'undo.jpg', { type: 'image/jpeg' });
+    const up = await request('POST', '/api/pengguna/donasi', testUsers.pengguna.token, {
+      kategori_id: testKategoriIds.Monitor,
+      judul: 'Monitor Undo',
+      deskripsi: 'Test undo processed',
+      kondisi_pengguna: 'berfungsi_baik',
+      cara_serah: 'antar_jemput',
+    }, [testFile]);
+    const itemId = up.body.item.id;
+
+    await request('POST', `/api/petugas/barang/${itemId}/terima`, testUsers.petugas.token);
+    await request('POST', `/api/petugas/barang/${itemId}/cek`, testUsers.petugas.token);
+    await request('POST', '/api/petugas/inspeksi', testUsers.petugas.token, {
+      item_id: itemId,
+      kondisi_aktual: 'berfungsi_baik',
+      rekomendasi: 'jual',
+      usulan_harga: 400000,
+    });
+    const dec = await request('POST', `/api/admin/barang/${itemId}/keputusan`, testUsers.admin.token, {
+      keputusan: 'TAYANG_JUAL',
+      harga: 500000,
+    });
+    assert.strictEqual(dec.status, 200);
+
+    const order = await request('POST', '/api/orders', testUsers.penggunaSecond.token, {
+      item_id: itemId,
+      jenis: 'item',
+    });
+    assert.strictEqual(order.status, 201);
+    const conf = await request('POST', `/api/orders/${order.body.order.id}/confirm`, testUsers.admin.token);
+    assert.strictEqual(conf.status, 200);
+
+    const undo = await request('PUT', `/api/admin/barang/${itemId}/undo`, testUsers.admin.token);
+    assert.strictEqual(undo.status, 409);
+    assert.ok(undo.body.error.includes('diproses'));
+
+    // Status tetap TERJUAL & stack admin tidak terpakai
+    const item = await request('GET', `/api/items/${itemId}`, testUsers.admin.token);
+    assert.strictEqual(item.body.status, 'TERJUAL');
+    const top = db.prepare(`
+      SELECT aksi FROM activity_log WHERE user_id = ? AND bisa_undo = 1 AND dibatalkan = 0
+      ORDER BY id DESC LIMIT 1
+    `).get(testUsers.admin.id);
+    assert.notStrictEqual(top.aksi, 'UNDO');
+  });
+
+  // ---------------------------------------------------------
+  // 12. Notifikasi admin saat listing 15 hari -> SIAP_DONASI
+  // ---------------------------------------------------------
+  it('12.1 Scheduler push stack admin ITEM_EXPIRED_LISTING', async () => {
+    const itemId = Number(db.prepare(`
+      INSERT INTO items (owner_id, kategori_id, judul, kondisi_pengguna, cara_serah, status, tayang_at)
+      VALUES (?, ?, ?, ?, ?, 'TAYANG_JUAL', datetime('now', '-16 days'))
+    `).run(testUsers.pengguna.id, testKategoriIds.Laptop, 'Listing Notif', 'berfungsi_baik', 'antar_jemput').lastInsertRowid);
+
+    const res = await request('POST', '/api/admin/jobs/run', testUsers.admin.token);
+    assert.strictEqual(res.status, 200);
+
+    assert.strictEqual(db.prepare('SELECT status FROM items WHERE id = ?').get(itemId).status, 'SIAP_DONASI');
+    // Notifikasi admin = pushStack -> activity_log bisa_undo=1 (memory milik server, beda instance)
+    const log = db.prepare(`
+      SELECT * FROM activity_log WHERE item_id = ? AND aksi = 'ITEM_EXPIRED_LISTING'
+    `).get(itemId);
+    assert.ok(log, 'notifikasi ITEM_EXPIRED_LISTING harus tercatat');
+    assert.strictEqual(log.bisa_undo, 1);
+    assert.strictEqual(log.user_id, testUsers.admin.id);
+    assert.deepStrictEqual(JSON.parse(log.data_sesudah), { status: 'SIAP_DONASI' });
   });
 });

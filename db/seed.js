@@ -250,13 +250,11 @@ function seedEdges() {
   ];
 
   for (const e of edges) {
-    insertIfNotExists(
-      'edges',
-      'SELECT 1 FROM edges WHERE from_id = ? AND to_id = ?',
-      [e[0], e[1]],
-      'INSERT INTO edges (from_id, to_id, jarak) VALUES (?, ?, ?)',
-      e
-    );
+    // Upsert: seed idempoten sekaligus mengoreksi bobot lama agar sesuai SPEC 8.1
+    db.prepare(`
+      INSERT INTO edges (from_id, to_id, jarak) VALUES (?, ?, ?)
+      ON CONFLICT (from_id, to_id) DO UPDATE SET jarak = excluded.jarak
+    `).run(...e);
   }
   console.log('[seed] edges seeded.');
 }
