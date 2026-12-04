@@ -1,9 +1,9 @@
 import { hitungBarangPerKategori } from '../structures/recursion.js';
 
-// ponytail: dua faktor CO2 masih angka kasar (2.5 kg/item, 1.5 kg/kg logam).
-// Ganti dengan nilai bersumber (riset) sebelum dipakai untuk klaim publik.
-const CO2_PER_ITEM_KG = 2.5;
-const CO2_PER_KG_LOGAM = 1.5;
+// Faktor CO2 (kg CO2 per unit). Angka kasar sementara — override lewat .env
+// tanpa mengubah kode: CO2_PER_ITEM_KG, CO2_PER_KG_LOGAM.
+const CO2_PER_ITEM_KG = Number(process.env.CO2_PER_ITEM_KG ?? 2.5);
+const CO2_PER_KG_LOGAM = Number(process.env.CO2_PER_KG_LOGAM ?? 1.5);
 
 export class ImpactService {
   constructor(db, memory) {
@@ -21,6 +21,7 @@ export class ImpactService {
       donasi: 0,
       service: 0,
       daur_ulang_logam: 0,
+      residu: 0,
     };
 
     let totalTerjual = 0;
@@ -37,6 +38,8 @@ export class ImpactService {
         perProgram.service++;
       } else if (['DAUR_ULANG', 'SCAN_LOGAM', 'LOT_LOGAM', 'DIKIRIM_SMELTER'].includes(item.status)) {
         perProgram.daur_ulang_logam++;
+      } else if (item.status === 'RESIDU') {
+        perProgram.residu++;
       }
     }
 

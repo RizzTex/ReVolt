@@ -96,7 +96,8 @@ describe('Tahap 8 — Dashboard Dampak & Lab Struktur Data', () => {
     const res = await request('GET', '/api/admin/impact', testUsers.admin);
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     assert.deepStrictEqual(Object.keys(res.body.barang_per_program).sort(),
-      ['daur_ulang_logam', 'donasi', 'penjualan', 'service']);
+      ['daur_ulang_logam', 'donasi', 'penjualan', 'residu', 'service']);
+    assert.strictEqual(res.body.barang_per_program.residu, 0);
     assert.strictEqual(typeof res.body.kg_logam, 'number');
     assert.strictEqual(typeof res.body.estimasi_co2_kg, 'number');
     assert.ok(Array.isArray(res.body.breakdown_rekursif_kategori));

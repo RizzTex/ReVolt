@@ -176,7 +176,7 @@ describe('Tahap 7 — API scan logam, simulator, lot logam', () => {
     assert.deepStrictEqual(rows.map((r) => r.item_id), ids);
   });
 
-  it('scan non_logam dicatat sebagai residu, status barang tidak jadi SCAN_LOGAM', async () => {
+  it('scan non_logam menandai barang RESIDU (tidak ikut daur ulang logam)', async () => {
     const itemId = makeItem('DAUR_ULANG', 'Scan non logam');
     const res = await request('POST', '/api/iot/scan', null,
       scanBody(itemId, 'non_logam'), { 'x-api-key': DEVICE_KEY });
@@ -186,7 +186,7 @@ describe('Tahap 7 — API scan logam, simulator, lot logam', () => {
     assert.strictEqual(proc.status, 200);
 
     assert.strictEqual(db.prepare('SELECT hasil FROM metal_scans WHERE item_id = ?').get(itemId).hasil, 'non_logam');
-    assert.strictEqual(db.prepare('SELECT status FROM items WHERE id = ?').get(itemId).status, 'DAUR_ULANG');
+    assert.strictEqual(db.prepare('SELECT status FROM items WHERE id = ?').get(itemId).status, 'RESIDU');
   });
 
   // ---------- FR-41: lot logam → smelter ----------
@@ -200,6 +200,7 @@ describe('Tahap 7 — API scan logam, simulator, lot logam', () => {
 
     assert.strictEqual(res.body.lot.berat, 2.5);
     assert.strictEqual(res.body.lot.smelter_node_id, 'S1');
+    assert.strictEqual(res.body.lot.item_id, itemId);
     assert.strictEqual(res.body.lot.status, 'SIAP_KIRIM');
     assert.strictEqual(res.body.jarak, 11.0);
     assert.deepStrictEqual(res.body.rute, ['P1', 'R5', 'S1']);

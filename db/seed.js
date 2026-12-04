@@ -332,9 +332,17 @@ async function seedIotDevices() {
     { nama: 'Simulator IoT', api_key: 'IOT-SIM-001' },
   ];
 
+  // Perbaiki duplikat dari seed lama (hash bcrypt acak membuat cek duplikasi
+  // lewat api_key_hash tidak pernah cocok). Sisakan id terkecil per nama.
+  db.prepare(`
+    DELETE FROM iot_devices
+    WHERE id NOT IN (SELECT MIN(id) FROM iot_devices GROUP BY nama)
+  `).run();
+
   for (const k of keys) {
-    const hash = db.prepare("SELECT 1 FROM iot_devices WHERE api_key_hash = ?").get(k.api_key);
-    if (!hash) {
+    // Hash bcrypt tidak bisa dibandingkan langsung; cek idempotensi by nama.
+    const existing = db.prepare('SELECT 1 FROM iot_devices WHERE nama = ?').get(k.nama);
+    if (!existing) {
       const hashed = await hashPassword(k.api_key);
       db.prepare('INSERT INTO iot_devices (nama, api_key_hash, aktif) VALUES (?, ?, ?)')
         .run(k.nama, hashed, 1);

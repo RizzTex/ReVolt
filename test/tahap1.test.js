@@ -188,5 +188,7 @@ describe('Tahap 1 — Seed Idempoten', () => {
 
     assert.ok(!second.stderr.includes('Error'), 'Second run should not have errors');
     assert.ok(second.stdout.includes('Semua data awal idempoten selesai'));
+    // iot_devices: hash bcrypt acak tiap seed, jadi idempotensi dicek by nama
+    assert.ok(!second.stdout.includes('IoT device created'), 'IoT device tidak boleh dibuat ulang saat seed kedua');
   });
 });

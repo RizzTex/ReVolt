@@ -139,3 +139,28 @@ Laporan pengujian menyeluruh telah dibuat di `LAPORAN_TAHAP9.md`, mencakup:
 2. Penjelasan fungsi, alasan pemilihan, dan kompleksitas O-besar keenam struktur data kustom (`src/structures/`).
 3. Bukti eksekusi nyata test suite (376 test, 69 suite, 15 file).
 4. Catatan hal menggantung untuk ditinjau manusia/peneliti.
+
+## Catatan perbaikan pasca-Tahap 9 (atas permintaan manusia)
+
+Status: selesai. `npm test` 376/376 hijau.
+
+1. **Faktor CO2 bisa diatur manual.** `CO2_PER_ITEM_KG` dan `CO2_PER_KG_LOGAM`
+   dibaca dari environment (default 2.5 dan 1.5 kg) di `src/services/impact.js`.
+   Nilai tetap dummy; mengubahnya tidak perlu sentuh kode, cukup `.env`
+   (contoh ada di `.env.example`).
+2. **Status RESIDU.** `items.status` kini punya nilai `RESIDU`; scan non-logam
+   (`src/services/scan.js`) menandai barang `RESIDU`, bukan lagi menumpuk di
+   `DAUR_ULANG`. Dashboard dampak menambahkan bucket `barang_per_program.residu`.
+3. **metal_lots.item_id.** Kolom `item_id INTEGER NOT NULL` + FK ke `items(id)`
+   ditambah di `db/schema.sql`; `POST /api/lots` menyimpan item asal lot.
+4. **Seed iot_devices idempoten.** Pengecekan duplikasi diganti dari `api_key_hash`
+   (selalu beda karena bcrypt) ke `nama`; seed juga membersihkan duplikat lama
+   (DB dev yang ada berisi 24 duplikat). Verifikasi fresh DB: seed dua kali →
+   1 perangkat, `IoT device created` hanya di run pertama.
+
+Catatan skema: `db/schema.sql` berubah di luar teks SPEC §7 (RESIDU & item_id).
+Persetujuan manusia sudah ada di percakapan; SPEC §7 perlu diselaraskan
+saat dokumentasi diperbarui.
+
+DB dev `revolt.sqlite` lama belum memakai skema baru (tidak dihapus tanpa izin).
+Perintah reset: `rm revolt.sqlite && npm run seed`.

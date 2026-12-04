@@ -54,9 +54,12 @@ export class ScanService {
         const info = this.db.prepare(
           'INSERT INTO metal_scans (item_id, device_id, hasil, waktu) VALUES (?, ?, ?, ?)'
         ).run(entry.item_id, entry.device_id, entry.hasil, entry.waktu);
-        // Hanya logam yang mengubah status barang (non-logam = residu, status tetap)
+        // Hanya logam yang mengubah status barang
         if (entry.hasil === 'logam') {
           this.db.prepare("UPDATE items SET status = 'SCAN_LOGAM', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .run(entry.item_id);
+        } else {
+          this.db.prepare("UPDATE items SET status = 'RESIDU', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
             .run(entry.item_id);
         }
         return Number(info.lastInsertRowid);
@@ -91,8 +94,8 @@ export class ScanService {
 
     const lotId = this.db.transaction(() => {
       const info = this.db.prepare(
-        "INSERT INTO metal_lots (berat, smelter_node_id, status) VALUES (?, ?, 'SIAP_KIRIM')"
-      ).run(weight, smelter.id);
+        "INSERT INTO metal_lots (item_id, berat, smelter_node_id, status) VALUES (?, ?, ?, 'SIAP_KIRIM')"
+      ).run(item.id, weight, smelter.id);
       this.db.prepare("UPDATE items SET status = 'LOT_LOGAM', updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .run(item.id);
       this.db.prepare(`

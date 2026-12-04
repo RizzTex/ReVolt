@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS items (
     'KOMPONEN_TERSEDIA',
     'SCAN_LOGAM',
     'LOT_LOGAM',
-    'DIKIRIM_SMELTER'
+    'DIKIRIM_SMELTER',
+    'RESIDU'
   )),
   is_b3 INTEGER DEFAULT 0,
   harga REAL,                      -- ditetapkan Admin
@@ -330,10 +331,12 @@ CREATE TABLE IF NOT EXISTS metal_scans (
 -- =============================================
 CREATE TABLE IF NOT EXISTS metal_lots (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id INTEGER NOT NULL,
   berat REAL NOT NULL,
   smelter_node_id TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'SIAP_KIRIM' CHECK (status IN ('SIAP_KIRIM','DIKIRIM','SELESAI')),
   waktu DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
   FOREIGN KEY (smelter_node_id) REFERENCES nodes(id) ON DELETE RESTRICT
 );
 
