@@ -129,3 +129,13 @@ Keputusan yang diambil:
 Hal yang menggantung:
 - Faktor CO₂ belum bersumber. SPEC bagian 12 mewajibkan bertanya sebelum mengubah angka dummy menjadi angka nyata → **butuh keputusan manusia + riset** (Researcher).
 - Status `SELESAI` dihitung sebagai bagian program penjualan; belum ada penanda eksplisit asal program pada `items.status`.
+
+## Catatan tahap 9
+
+Status: **selesai** (semua 9 tahap ReVolt dari Tahap 0 s.d. 9 selesai, `npm test` 376/376 hijau).
+
+Laporan pengujian menyeluruh telah dibuat di `LAPORAN_TAHAP9.md`, mencakup:
+1. Verifikasi 7 kriteria keberhasilan PRD §15.
+2. Penjelasan fungsi, alasan pemilihan, dan kompleksitas O-besar keenam struktur data kustom (`src/structures/`).
+3. Bukti eksekusi nyata test suite (376 test, 69 suite, 15 file).
+4. Catatan hal menggantung untuk ditinjau manusia/peneliti.
