@@ -107,3 +107,25 @@ Hal yang menggantung:
 - `metal_lots` tidak punya kolom `item_id` (skema SPEC bagian 7), jadi lot tidak terhubung eksplisit ke barang asalnya selain lewat `activity_log`. Menambah kolom butuh persetujuan manusia.
 - `db/seed.js` membandingkan API key plaintext dengan kolom `api_key_hash` saat re-seed → device simulator bisa terduplikasi bila seed dijalankan ulang tanpa menghapus DB.
 - `PUT /api/lots/:id/smelter` belum membatasi perubahan bila lot sudah `DIKIRIM`/`SELESAI`; saat ini masih bisa diubah admin.
+
+## Catatan tahap 8
+
+Status: **selesai** (DoD terpenuhi: tiap struktur dapat dites dari halaman Lab; `npm test` 376/376 hijau).
+
+Yang dikerjakan:
+- `src/services/impact.js` + `GET /api/admin/impact` (FR-47): barang per program, terjual, didonasikan, kg logam, estimasi CO₂, plus `breakdown_rekursif_kategori` yang dihitung dengan `hitungBarangPerKategori` per cabang Tree kategori.
+- `src/services/lab.js` + `POST /api/lab/:structure/:op` dan `GET /api/lab/state`: Stack, Queue, Singly/Doubly Linked List, Tree (DFS/BFS/insert/delete), fungsi rekursif, Graph (Dijkstra). Semua `admin` saja.
+- `public/lab.html`: satu halaman untuk menjalankan semua operasi di atas + menampilkan dashboard dampak.
+- `src/server.js`: `express.static('public')` agar halaman lab tersedia di `/lab.html`.
+- `test/tahap8.test.js`: 19 test (akses 401/403, FIFO/LIFO, urutan DFS vs BFS, delete subtree, Dijkstra A→B→C=8, rekursi 10 kg & CO₂ 24, breakdown rekursif harus menjumlah = total barang).
+
+Bug yang ditemukan test sendiri saat menulis tahap ini:
+- `GET /api/lab/state` 500 "Converting circular structure to JSON" karena `Tree.toArray()` mengembalikan objek node dengan `parent`/`children`. Diperbaiki dengan memetakan ke `{id, data, parent_id}`.
+
+Keputusan yang diambil:
+- Lab dilindungi role `admin` (alat demonstrasi, bukan fitur PRD untuk pengguna/driver).
+- Faktor CO₂ masih konstanta kasar (`CO2_PER_ITEM_KG = 2.5`, `CO2_PER_KG_LOGAM = 1.5`).
+
+Hal yang menggantung:
+- Faktor CO₂ belum bersumber. SPEC bagian 12 mewajibkan bertanya sebelum mengubah angka dummy menjadi angka nyata → **butuh keputusan manusia + riset** (Researcher).
+- Status `SELESAI` dihitung sebagai bagian program penjualan; belum ada penanda eksplisit asal program pada `items.status`.

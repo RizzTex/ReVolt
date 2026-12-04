@@ -13,6 +13,8 @@ import { SalesService } from './services/sales.js';
 import { DonationService } from './services/donation.js';
 import { ScanService } from './services/scan.js';
 import { Scheduler } from './services/scheduler.js';
+import { ImpactService } from './services/impact.js';
+import { LabService } from './services/lab.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const uploadDir = path.join(__dirname, '..', 'uploads');
@@ -27,6 +29,8 @@ const jwtExpiresIn = process.env.JWT_EXPIRES_IN || '24h';
 app.use(express.json());
 app.use(cookieParser());
 app.use('/uploads', express.static(uploadDir));
+// Frontend Lab Struktur Data & Dashboard Dampak (Tahap 8)
+app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // --- Koneksi Database ---
 const db = new Database(process.env.DB_PATH || './revolt.sqlite', { verbose: console.log });
@@ -46,6 +50,8 @@ const salesService = new SalesService(db, memory);
 const donationService = new DonationService(db, memory);
 const scanService = new ScanService(db, memory);
 const scheduler = new Scheduler(salesService);
+const impactService = new ImpactService(db, memory);
+const labService = new LabService();
 // Export services for tests
 export { pickupsService };
 
@@ -631,3 +637,52 @@ app.put('/api/lots/:id/smelter', verifyToken, checkRole(['admin']), asyncHandler
 }));
 
 // ==========================================
+// DASHBOARD DAMPAK & LAB STRUKTUR DATA (Tahap 8)
+// ==========================================
+
+// GET /api/admin/impact - Dashboard dampak lingkungan (FR-47)
+// Role: admin
+app.get('/api/admin/impact', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  return res.json(impactService.getImpactSummary());
+}));
+
+// POST /api/lab/:structure/:op - Menjalankan operasi struktur data untuk halaman Lab
+// Role: admin (lab adalah alat demonstrasi, bukan fitur pengguna)
+const LAB_HANDLERS = {
+  stack: (op, body) => labService.stackOp(op, body.value),
+  queue: (op, body) => labService.queueOp(op, body.value),
+  list: (op, body) => labService.listOp(body.type || 'singly', op, body),
+  tree: (op, body) => labService.treeOp(op, body),
+  recursion: (op, body) => labService.recursionOp(op, body),
+  graph: (op, body) => labService.graphOp(op, body),
+};
+
+app.post('/api/lab/:structure/:op', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const handler = LAB_HANDLERS[req.params.structure];
+  if (!handler) return res.status(404).json({ error: 'Struktur data tidak dikenal' });
+  try {
+    return res.json(handler(req.params.op, req.body || {}));
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
+}));
+
+// GET /api/lab/state - Snapshot semua struktur untuk halaman Lab
+// Role: admin
+app.get('/api/lab/state', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  return res.json({
+    stack: labService.stack.toArray(),
+    queue: labService.queue.toArray(),
+    singly_list: labService.singlyList.toArray(),
+    doubly_list: labService.doublyList.toArray(),
+    tree: {
+      nodes: labService.tree.toArray().map(n => ({ id: n.id, data: n.data, parent_id: n.parent ? n.parent.id : null })),
+      size: labService.tree.size(),
+    },
+    graph: {
+      nodes: labService.graph.getAllNodeIds(),
+      size: labService.graph.size(),
+    },
+  });
+}));
+
