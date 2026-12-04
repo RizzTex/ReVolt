@@ -6,6 +6,7 @@ import {
   hitungBarangPerKategori,
   cariKategori,
   adaB3,
+  adaB3Leluhur,
   getAllDescendantIds,
   getPathToNode
 } from '../src/structures/recursion.js';
@@ -210,6 +211,19 @@ describe('Recursion functions', () => {
 
     test('Satu elemen non-B3', () => {
       assert.equal(adaB3(laptop), false);
+    });
+
+    test('adaB3Leluhur: kategori turunan B3 ikut terdeteksi', () => {
+      const b3 = createNode('baterai-power-bank', { name: 'Baterai & Power Bank', is_b3: 1 });
+      const aksesoris = createNode('aksesori', { name: 'Aksesori' }, [b3]);
+      b3.parent = aksesoris;
+      const anak = createNode('aki', { name: 'Aki Motor' }, []);
+      anak.parent = b3;
+      const laptopChild = createNode('laptop', { name: 'Laptop' }, []);
+      laptopChild.parent = komputer;
+      assert.equal(adaB3Leluhur(anak), true, 'turunan B3 = B3');
+      assert.equal(adaB3Leluhur(laptopChild), false, 'bukan turunan B3');
+      assert.equal(adaB3Leluhur(null), false);
     });
   });
 

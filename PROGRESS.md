@@ -80,3 +80,30 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 - **Tidak memakai Array/Map/Set sebagai penyimpanan inti** — semua struktur pakai Node manual + pointer (next/prev/children/edges Map).
 - **MinHeap custom** digunakan untuk Dijkstra (O((V+E) log V)).
 - **Semua test jalan di Node v26.13.1** tanpa error.
+
+## Catatan tahap 6-7
+
+Status: **selesai** (DoD Tahap 6 & 7 terpenuhi, `npm test` 357/357 hijau).
+
+Tahap 6 — service, komponen, part:
+- `src/services/service.js`: alur service (berhasil → `MENUNGGU_KEPUTUSAN`, gagal → `DAUR_ULANG`), pembongkaran komponen hanya pada `DAUR_ULANG`, sinkron `SinglyLinkedList` komponen per item (in-memory + reload dari DB).
+- `src/services/items.js`: validasi B3 memakai `adaB3Leluhur` (turunan kategori B3 ikut diblokir) pada `makeDecision`.
+- `src/structures/recursion.js`: `adaB3Leluhur`; `test/recursion.test.js` diperluas.
+- `src/memory.js`: `removeServiceQueueByItem` agar antrean service tidak menyisakan entri item yang job-nya selesai.
+- `test/tahap6.test.js`: 9 test (B3, branching service, komponen, /api/parts, role, konsistensi restart).
+
+Tahap 7 — scan logam, simulator, lot logam:
+- `src/services/scan.js`: auth device via `bcrypt.compare(x-api-key, iot_devices.api_key_hash)`, scan masuk `Queue` dan baru ditulis ke `metal_scans` saat di-dequeue (`POST /api/iot/scan/process`), scan non-logam dicatat sebagai residu tanpa mengubah status barang, lot logam dibuat dari barang `SCAN_LOGAM` dan dirutekan ke smelter terdekat dengan Dijkstra.
+- `src/server.js`: `POST /api/iot/scan`, `POST /api/iot/scan/process`, `POST /api/lots`, `PUT /api/lots/:id/smelter`. QA menambahkan pembatasan: hanya `admin` yang boleh mengirim `smelter_node_id` saat membuat lot (FR-41).
+- `test/tahap7.test.js`: 11 test (401 tanpa/salah API key, FIFO antrean, residu non-logam, lot + rute P1→R5→S1 = 11 km, role 403, berat invalid 400, smelter tak dikenal 400).
+- `package.json`: `npm test` memakai `--test-concurrency=1` karena semua berkas test berbagi satu `*.sqlite` dan satu port server; paralel menyebabkan flaky.
+
+Keputusan yang diambil:
+1. API key simulator dari `db/seed.js` adalah `IOT-SIM-001`, sedangkan `.env.example` mencantumkan `IOT_DEVICE_API_KEY` lain. Seed tidak diubah (sesuai aturan); test memakai `IOT-SIM-001`.
+2. Verifikasi device memakai `bcrypt.compare` ke `api_key_hash`, bukan menyimpan plaintext.
+
+Hal yang menggantung:
+- Scan non-logam tidak punya status akhir: enum `items.status` tidak punya `RESIDU`, jadi barang tetap `DAUR_ULANG` dan bisa discan berulang. Perlu keputusan manusia apakah menambah status di SPEC bagian 7.
+- `metal_lots` tidak punya kolom `item_id` (skema SPEC bagian 7), jadi lot tidak terhubung eksplisit ke barang asalnya selain lewat `activity_log`. Menambah kolom butuh persetujuan manusia.
+- `db/seed.js` membandingkan API key plaintext dengan kolom `api_key_hash` saat re-seed → device simulator bisa terduplikasi bila seed dijalankan ulang tanpa menghapus DB.
+- `PUT /api/lots/:id/smelter` belum membatasi perubahan bila lot sudah `DIKIRIM`/`SELESAI`; saat ini masih bisa diubah admin.

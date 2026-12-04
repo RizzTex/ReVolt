@@ -3,6 +3,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import path from 'path';
 import fs from 'fs';
+import { adaB3Leluhur } from '../structures/recursion.js';
 
 export class ItemsService {
   constructor(db, memory) {
@@ -298,11 +299,13 @@ export class ItemsService {
       throw new Error('Keputusan tidak valid');
     }
 
-    // SPEC 6.6/11: barang B3 tidak boleh ditayangkan untuk dijual (409)
-    if (keputusan === 'TAYANG_JUAL') {
+    // SPEC 6.6/11: barang B3 tidak boleh TAYANG_JUAL atau ANTRE_SERVICE (409)
+    // is_b3 bisa berasal dari kategori langsung atau turunan pohon kategori (adaB3)
+    if (keputusan === 'TAYANG_JUAL' || keputusan === 'ANTRE_SERVICE') {
       const kategori = this.db.prepare('SELECT is_b3 FROM trees_kategori WHERE id = ?').get(item.kategori_id);
-      if (item.is_b3 === 1 || kategori?.is_b3 === 1) {
-        const error = new Error('Barang B3 tidak dapat diputuskan TAYANG_JUAL');
+      const treeNode = this.memory.getTreeKategori().search(item.kategori_id);
+      if (item.is_b3 === 1 || kategori?.is_b3 === 1 || adaB3Leluhur(treeNode)) {
+        const error = new Error(`Barang B3 tidak dapat diputuskan ${keputusan}`);
         error.statusCode = 409;
         throw error;
       }

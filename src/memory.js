@@ -439,6 +439,11 @@ export class Memory {
     return this.queues.service.dequeue();
   }
 
+  // Hapus antrean service untuk item tertentu (saat job item itu selesai)
+  removeServiceQueueByItem(itemId) {
+    return this.queues.service.removeWhere((entry) => Number(entry.item_id) === Number(itemId));
+  }
+
   enqueueScan(data) {
     this.queues.scan.enqueue(data);
   }

@@ -11,6 +11,7 @@ import { ItemsService } from './services/items.js';
 import { PickupsService } from './services/pickups.js';
 import { SalesService } from './services/sales.js';
 import { DonationService } from './services/donation.js';
+import { ScanService } from './services/scan.js';
 import { Scheduler } from './services/scheduler.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -43,6 +44,7 @@ const itemsService = new ItemsService(db, memory);
 const pickupsService = new PickupsService(db, memory);
 const salesService = new SalesService(db, memory);
 const donationService = new DonationService(db, memory);
+const scanService = new ScanService(db, memory);
 const scheduler = new Scheduler(salesService);
 // Export services for tests
 export { pickupsService };
@@ -566,6 +568,66 @@ app.post('/api/admin/jobs/service-run', verifyToken, checkRole(['admin']), async
   // Process any pending service steps, auto-complete, etc.
   // For now, return status
   return res.json({ message: 'Service job scheduler endpoint' });
+}));
+
+// ==========================================
+// SCAN LOGAM & LOT LOGAM (Tahap 7, FR-38..FR-41)
+// ==========================================
+
+// POST /api/iot/scan - perangkat/simulator kirim hasil deteksi logam
+// Auth: header x-api-key (hash bcrypt di iot_devices), bukan JWT
+app.post('/api/iot/scan', asyncHandler(async (req, res) => {
+  const apiKey = req.headers['x-api-key'];
+  const { device_id, item_id, hasil, waktu } = req.body || {};
+
+  const device = scanService.authenticate(device_id, apiKey);
+  if (!device) return res.status(401).json({ error: 'API key tidak valid' });
+
+  const result = scanService.enqueueScan({
+    deviceId: device.id,
+    itemId: item_id,
+    hasil,
+    waktu,
+  });
+  return res.status(202).json(result);
+}));
+
+// POST /api/iot/scan/process - dequeue scan FIFO lalu simpan ke metal_scans
+// Role: petugas, admin
+app.post('/api/iot/scan/process', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  const limit = Number(req.body?.limit) || 1;
+  const processed = scanService.processNext(limit);
+  return res.json({ processed, sisa_antrean: memory.getQueueScan().size() });
+}));
+
+// POST /api/lots - petugas buat lot logam dari sisa bodi (barang SCAN_LOGAM)
+// Role: petugas, admin (admin boleh memilih smelter via smelter_node_id)
+app.post('/api/lots', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  try {
+    const { item_id, berat, smelter_node_id } = req.body || {};
+    // Hanya admin yang boleh menentukan smelter spesifik saat buat lot; petugas selalu default terdekat
+    const chosenSmelter = req.user.role === 'admin' ? smelter_node_id : undefined;
+    const result = scanService.createLot(req.user.userId, {
+      itemId: item_id,
+      berat,
+      smelterNodeId: chosenSmelter,
+    });
+    return res.status(201).json(result);
+  } catch (e) {
+    return res.status(e.statusCode || 400).json({ error: e.message });
+  }
+}));
+
+// PUT /api/lots/:id/smelter - admin memilih/mengubah smelter tujuan lot
+// Role: admin
+app.put('/api/lots/:id/smelter', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  try {
+    const { smelter_node_id } = req.body || {};
+    const result = scanService.updateLotSmelter(req.params.id, smelter_node_id);
+    return res.json(result);
+  } catch (e) {
+    return res.status(e.statusCode || 400).json({ error: e.message });
+  }
 }));
 
 // ==========================================

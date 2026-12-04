@@ -2,6 +2,7 @@
 
 import { Stack } from '../structures/stack.js';
 import { SinglyLinkedList } from '../structures/singly-linked-list.js';
+import { adaB3Leluhur } from '../structures/recursion.js';
 
 export class ServiceService {
   constructor(db, memory) {
@@ -19,6 +20,15 @@ export class ServiceService {
     if (!item) throw new Error('Barang tidak ditemukan');
     if (item.status !== 'ANTRE_SERVICE') {
       throw new Error(`Barang harus ANTRE_SERVICE, sekarang: ${item.status}`);
+    }
+
+    // SPEC 6.6: B3 tidak boleh diservice, termasuk kategori turunan B3
+    const kategori = this.db.prepare('SELECT is_b3 FROM trees_kategori WHERE id = ?').get(item.kategori_id);
+    const treeNode = this.memory.getTreeKategori().search(item.kategori_id);
+    if (item.is_b3 === 1 || kategori?.is_b3 === 1 || adaB3Leluhur(treeNode)) {
+      const error = new Error('Barang B3 tidak dapat diservice');
+      error.statusCode = 409;
+      throw error;
     }
 
     // Validate step result
@@ -110,8 +120,8 @@ export class ServiceService {
           itemId
         );
 
-        // Remove from service queue
-        this.memory.dequeueService();
+        // Remove from service queue (hanya entri item ini, bukan head buta)
+        this.memory.removeServiceQueueByItem(itemId);
       });
       endTrx();
 
@@ -311,7 +321,7 @@ export class ServiceService {
         VALUES (?, ?, ?, ?, ?, 0)
       `).run(adminId, 'UPDATE_COMPONENT',
         JSON.stringify(before),
-        JSON.stringify({ ...comp, ...{ nama, kondisi, berat, harga, status }.filter((_, i) => [nama, kondisi, berat, harga, status][i] !== undefined) }),
+        JSON.stringify(this.db.prepare('SELECT * FROM components WHERE id = ?').get(componentId)),
         comp.item_id
       );
     });

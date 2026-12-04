@@ -195,3 +195,31 @@ export function getPathToNode(node, targetId) {
   }
   return null;
 }
+
+/**
+ * True bila node atau leluhurnya termasuk kategori B3 (SPEC 6.6:
+ * "Baterai & Power Bank" dan "TV Tabung (CRT)" beserta seluruh turunannya).
+ * Berbeda dari adaB3 yang menelusuri subtree ke bawah.
+ *
+ * @param {TreeNode} node - Node kategori barang (punya parent chain)
+ * @returns {boolean}
+ */
+export function adaB3Leluhur(node) {
+  // Base case: node null/undefined → bukan B3
+  if (!node) return false;
+
+  const isB3Name = (n) => {
+    const name = (n.data?.name || '').toLowerCase();
+    return name.includes('baterai') || name.includes('power bank') ||
+      name.includes('tv tabung') || name.includes('crt');
+  };
+
+  // Telusuri node dan seluruh leluhurnya
+  let current = node;
+  while (current) {
+    if (current.data?.is_b3 === 1 || isB3Name(current)) return true;
+    current = current.parent;
+  }
+
+  return false;
+}
