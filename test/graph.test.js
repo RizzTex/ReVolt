@@ -109,8 +109,8 @@ describe('Graph (adjacency list)', () => {
       g.addEdge('A', 'B', 5.5);
       const a = g.getNode('A');
       const b = g.getNode('B');
-      assert.equal(a.edges.get('B'), 5.5);
-      assert.equal(b.edges.get('A'), 5.5);
+      assert.equal(a.getEdgeDistance('B'), 5.5);
+      assert.equal(b.getEdgeDistance('A'), 5.5);
     });
 
     test('addEdge menolak bobot negatif', () => {
@@ -131,10 +131,10 @@ describe('Graph (adjacency list)', () => {
       g.addEdge('A', 'B', 5);
       g.addEdge('B', 'C', 3);
       g.removeEdge('A', 'B');
-      assert.equal(g.getNode('A').edges.has('B'), false);
-      assert.equal(g.getNode('B').edges.has('A'), false);
+      assert.equal(g.getNode('A').hasEdge('B'), false);
+      assert.equal(g.getNode('B').hasEdge('A'), false);
       // B-C should remain
-      assert.equal(g.getNode('B').edges.get('C'), 3);
+      assert.equal(g.getNode('B').getEdgeDistance('C'), 3);
     });
 
     test('removeNode menghapus node dan semua edge-nya', () => {
@@ -144,8 +144,8 @@ describe('Graph (adjacency list)', () => {
       g.addEdge('B', 'C', 3);
       g.removeNode('B');
       assert.equal(g.hasNode('B'), false);
-      assert.equal(g.getNode('A').edges.has('B'), false);
-      assert.equal(g.getNode('C').edges.has('B'), false);
+      assert.equal(g.getNode('A').hasEdge('B'), false);
+      assert.equal(g.getNode('C').hasEdge('B'), false);
     });
 
     test('getNeighbors mengembalikan tetangga dengan jarak', () => {

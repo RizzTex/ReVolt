@@ -64,7 +64,7 @@ export class ImpactService {
         totalItemsTree += countInSubtree;
         breakdownPerCabang.push({
           kategori_id: childNode.id,
-          nama: childNode.name,
+          nama: childNode.data?.name || childNode.data?.nama || String(childNode.id),
           jumlah_barang: countInSubtree,
           estimasi_co2_kg: co2Subtree,
         });

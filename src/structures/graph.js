@@ -1,10 +1,14 @@
 /**
- * MinHeap implementation (binary heap).
- * Used by Dijkstra's algorithm in Graph.
- * O(log n) for insert and extractMin.
+ * Graph implementation using custom linked lists for nodes and adjacency.
+ * No Array/Map/Set sebagai penyimpanan inti node/edge.
+ * MinHeap: satu-satunya penyimpanan array internal; menunggu keputusan manusia.
+ * Menyediakan shortestPath(start, end) -> {distance, path} atau null.
  */
+import { Queue } from './queue.js';
+
 export class MinHeap {
   constructor() {
+    // satu-satunya penyimpanan array internal; menunggu keputusan manusia
     this.heap = [];
   }
 
@@ -137,254 +141,399 @@ export class MinHeap {
 }
 
 /**
- * Graph implementation using adjacency list.
- * Used for: route finding (pickup, donation, smelter).
- * Supports Dijkstra with custom MinHeap.
+ * Node graph: id, meta, dan adjacency linked list (neighborId -> distance).
  */
 export class GraphNode {
   constructor(id, meta = {}) {
     this.id = id;
-    this.meta = meta; // { nama, tipe, x, y, region_id }
-    this.edges = new Map(); // neighborId -> { distance, neighborNode }
+    this.meta = meta;
+    this.edgesHead = null; // singly linked list: { neighborId, distance, next }
   }
 
   addEdge(neighborId, distance) {
-    if (distance < 0) {
-      throw new Error('Negative weight not allowed');
+    if (distance < 0) throw new Error('Negative weight not allowed');
+    let e = this.edgesHead;
+    while (e) {
+      if (e.neighborId === neighborId) {
+        e.distance = distance;
+        return;
+      }
+      e = e.next;
     }
-    this.edges.set(neighborId, distance);
+    // Sisip di TAIL untuk mempertahankan urutan insertion (BFS deterministik)
+    const newEdge = { neighborId, distance, next: null };
+    if (!this.edgesHead) {
+      this.edgesHead = newEdge;
+    } else {
+      e = this.edgesHead;
+      while (e.next) e = e.next;
+      e.next = newEdge;
+    }
   }
 
   removeEdge(neighborId) {
-    this.edges.delete(neighborId);
+    let prev = null;
+    let e = this.edgesHead;
+    while (e) {
+      if (e.neighborId === neighborId) {
+        if (prev) prev.next = e.next;
+        else this.edgesHead = e.next;
+        return;
+      }
+      prev = e;
+      e = e.next;
+    }
   }
 
   getNeighbors() {
     const result = [];
-    for (const [neighborId, distance] of this.edges) {
-      result.push({ neighborId, distance });
+    let e = this.edgesHead;
+    while (e) {
+      result.push({ neighborId: e.neighborId, distance: e.distance });
+      e = e.next;
     }
     return result;
   }
-}
 
-export class Graph {
-  constructor() {
-    this.nodes = new Map(); // id -> GraphNode
+  hasEdge(neighborId) {
+    let e = this.edgesHead;
+    while (e) {
+      if (e.neighborId === neighborId) return true;
+      e = e.next;
+    }
+    return false;
   }
 
-  /**
-   * Add node to graph. O(1).
-   * Returns the graph for chaining.
-   */
-  addNode(id, meta = {}) {
-    if (this.nodes.has(id)) {
-      // Update meta if node exists
-      const node = this.nodes.get(id);
-      node.meta = { ...node.meta, ...meta };
-      return this;
+  getEdgeDistance(neighborId) {
+    let e = this.edgesHead;
+    while (e) {
+      if (e.neighborId === neighborId) return e.distance;
+      e = e.next;
     }
-    const node = new GraphNode(id, meta);
-    this.nodes.set(id, node);
+    return undefined;
+  }
+}
+
+/**
+ * Registry node graph sebagai singly linked list (id -> GraphNode). O(n) lookup.
+ * Tanpa Map/Set/Array sebagai penyimpanan inti.
+ * Mempertahankan insertion order dengan tail pointer.
+ */
+class _NodeRegistry {
+  constructor() {
+    this.head = null;
+    this.tail = null;
+    this._size = 0;
+  }
+
+  set(key, value) {
+    let entry = this.head;
+    while (entry) {
+      if (entry.key === key) {
+        entry.value = value;
+        return this;
+      }
+      entry = entry.next;
+    }
+    const newEntry = { key, value, next: null };
+    if (!this.head) {
+      this.head = this.tail = newEntry;
+    } else {
+      this.tail.next = newEntry;
+      this.tail = newEntry;
+    }
+    this._size++;
     return this;
   }
 
-  /**
-   * Add undirected edge between two nodes. O(1).
-   * Throws if negative weight.
-   */
+  get(key) {
+    let entry = this.head;
+    while (entry) {
+      if (entry.key === key) return entry.value;
+      entry = entry.next;
+    }
+    return undefined;
+  }
+
+  has(key) {
+    let entry = this.head;
+    while (entry) {
+      if (entry.key === key) return true;
+      entry = entry.next;
+    }
+    return false;
+  }
+
+  delete(key) {
+    let prev = null;
+    let entry = this.head;
+    while (entry) {
+      if (entry.key === key) {
+        if (prev) prev.next = entry.next;
+        else this.head = entry.next;
+        if (entry === this.tail) this.tail = prev;
+        this._size--;
+        return true;
+      }
+      prev = entry;
+      entry = entry.next;
+    }
+    return false;
+  }
+
+  clear() {
+    this.head = null;
+    this.tail = null;
+    this._size = 0;
+  }
+
+  size() {
+    return this._size;
+  }
+
+  *values() {
+    let entry = this.head;
+    while (entry) {
+      yield entry.value;
+      entry = entry.next;
+    }
+  }
+
+  *keys() {
+    let entry = this.head;
+    while (entry) {
+      yield entry.key;
+      entry = entry.next;
+    }
+  }
+}
+
+/**
+ * Graph: registry node + adjacency sebagai linked list.
+ * Status sementara algoritma BFS disimpan pada objek node dengan penanda
+ * run-id (node._runId), BUKAN Map/Set. BFS pakai Queue proyek.
+ */
+export class Graph {
+  constructor() {
+    this._nodes = new _NodeRegistry();
+    this._lastDijkstraStartId = null;
+    this._runId = 0;
+  }
+
+  addNode(id, meta = {}) {
+    let node = this._nodes.get(id);
+    if (node) {
+      node.meta = { ...node.meta, ...meta };
+      return this;
+    }
+    node = new GraphNode(id, meta);
+    this._nodes.set(id, node);
+    return this;
+  }
+
   addEdge(a, b, distance) {
-    if (distance < 0) {
-      throw new Error('Negative weight not allowed (Dijkstra requires non-negative weights)');
-    }
-    const nodeA = this.nodes.get(a);
-    const nodeB = this.nodes.get(b);
-    if (!nodeA || !nodeB) {
-      throw new Error(`Node not found: ${!nodeA ? a : b}`);
-    }
+    if (distance < 0) throw new Error('Negative weight not allowed (Dijkstra requires non-negative weights)');
+    const nodeA = this._nodes.get(a);
+    const nodeB = this._nodes.get(b);
+    if (!nodeA || !nodeB) throw new Error(`Node not found: ${!nodeA ? a : b}`);
     nodeA.addEdge(b, distance);
     nodeB.addEdge(a, distance); // undirected
     return this;
   }
 
-  /**
-   * Remove edge. O(1).
-   */
   removeEdge(a, b) {
-    const nodeA = this.nodes.get(a);
-    const nodeB = this.nodes.get(b);
+    const nodeA = this._nodes.get(a);
+    const nodeB = this._nodes.get(b);
     if (nodeA) nodeA.removeEdge(b);
     if (nodeB) nodeB.removeEdge(a);
     return this;
   }
 
-  /**
-   * Remove node and all its edges. O(degree).
-   */
   removeNode(id) {
-    const node = this.nodes.get(id);
+    const node = this._nodes.get(id);
     if (!node) return false;
-    // Remove edges from neighbors
-    for (const neighborId of node.edges.keys()) {
-      const neighbor = this.nodes.get(neighborId);
-      if (neighbor) neighbor.removeEdge(id);
+    // Hapus edge dari semua neighbor ke node ini
+    for (const n of this._nodes.values()) {
+      if (n.hasEdge(id)) n.removeEdge(id);
     }
-    this.nodes.delete(id);
+    this._nodes.delete(id);
     return true;
   }
 
-  /**
-   * Get node by id. O(1).
-   */
   getNode(id) {
-    return this.nodes.get(id) || null;
+    return this._nodes.get(id) || null;
   }
 
-  /**
-   * Check if node exists. O(1).
-   */
   hasNode(id) {
-    return this.nodes.has(id);
+    return this._nodes.has(id);
   }
 
-  /**
-   * BFS traversal from start node. O(V + E).
-   */
+  getNeighbors(id) {
+    const node = this._nodes.get(id);
+    return node ? node.getNeighbors() : [];
+  }
+
   bfs(startId, visit) {
-    const start = this.nodes.get(startId);
+    const start = this._nodes.get(startId);
     if (!start) return;
 
-    const visited = new Set();
-    const queue = [start];
-    visited.add(startId);
+    const queue = new Queue();
+    this._runId++;
+    const runId = this._runId;
+    start._runId = runId;
+    queue.enqueue(start);
 
-    while (queue.length > 0) {
-      const node = queue.shift();
+    while (!queue.isEmpty()) {
+      const node = queue.dequeue();
       visit(node);
-      for (const { neighborId } of node.getNeighbors()) {
-        if (!visited.has(neighborId)) {
-          visited.add(neighborId);
-          queue.push(this.nodes.get(neighborId));
+      let e = node.edgesHead;
+      while (e) {
+        const neighbor = this._nodes.get(e.neighborId);
+        if (neighbor && neighbor._runId !== runId) {
+          neighbor._runId = runId;
+          queue.enqueue(neighbor);
         }
+        e = e.next;
       }
     }
   }
 
   /**
-   * Dijkstra's algorithm from start node. O((V + E) log V).
-   * Returns { dist: Object<id, distance>, prev: Object<id, previousNodeId> }
-   * Uses custom MinHeap.
+   * Dijkstra from start node. Heap O((V + E) log V), tetapi lookup node
+   * pada registry linked list O(V), sehingga total worst-case
+   * O(V^2 + V*E + (V + E) log V). Untuk graph aplikasi (V kecil) ini cukup,
+   * tetapi target SPEC O((V+E) log V) belum tercapai tanpa indeks tambahan.
+   *
+   * Status sementara algoritma (jarak, prev, visited) disimpan pada OBJEK NODE
+   * dengan penanda run-id (node._dijkstraRun, node._dist, node._prev, node._visited),
+   * BUKAN Map/Set. Objek { dist, prev } yang dikembalikan adalah OUTPUT yang
+   * dibangun dari field node setelah algoritma selesai (bukan state algoritma).
+   * dist punya method get(key) non-enumerable (kompatibel test).
    */
   dijkstra(startId) {
-    const start = this.nodes.get(startId);
-    if (!start) {
-      throw new Error(`Start node not found: ${startId}`);
+    const start = this._nodes.get(startId);
+    if (!start) throw new Error(`Start node not found: ${startId}`);
+
+    this._lastDijkstraStartId = startId;
+    this._dijkstraRunId = (this._dijkstraRunId || 0) + 1;
+    const runId = this._dijkstraRunId;
+
+    // Inisialisasi state pada objek node (penanda run-id mencegah reset O(V) tambahan
+    // pada run berikutnya). Jarak awal: 0 untuk start, Infinity untuk sisanya.
+    for (const node of this._nodes.values()) {
+      node._dijkstraRun = runId;
+      node._dist = node.id === startId ? 0 : Infinity;
+      node._prev = undefined;
+      node._visited = false;
     }
 
-    // Store the startId for later use by pathTo instance method
-    this._lastDijkstraStartId = startId;
+    const heap = new MinHeap();
+    heap.insert(startId, 0);
 
+    while (!heap.isEmpty()) {
+      const { value: uId, priority: uDist } = heap.extractMin();
+      const u = this._nodes.get(uId);
+      if (!u || u._dijkstraRun !== runId) continue;
+      if (u._visited) continue;                 // sudah difinalkan
+      if (uDist > u._dist) continue;            // entri heap basi
+      u._visited = true;
+
+      let e = u.edgesHead;
+      while (e) {
+        const vId = e.neighborId;
+        const v = this._nodes.get(vId);
+        if (v && v._dijkstraRun === runId && !v._visited) {
+          const alt = uDist + e.distance;
+          if (alt < v._dist) {
+            v._dist = alt;
+            v._prev = uId;
+            heap.insert(vId, alt);
+          }
+        }
+        e = e.next;
+      }
+    }
+
+    // Bangun OUTPUT dist & prev dari field node (kompatibilitas API lama).
     const dist = Object.create(null);
     const prev = Object.create(null);
-    const heap = new MinHeap();
 
-    // Initialize distances
-    for (const [id] of this.nodes) {
-      dist[id] = id === startId ? 0 : Infinity;
+    for (const node of this._nodes.values()) {
+      if (node._dijkstraRun !== runId) {
+        // Node ditambahkan setelah run dimulai; tidak punya state -> tak terjangkau.
+        dist[node.id] = node.id === startId ? 0 : Infinity;
+        continue;
+      }
+      dist[node.id] = node._dist;
+      if (node._prev !== undefined) prev[node.id] = node._prev;
     }
 
-    // Add .get method to dist (non-enumerable) for Map-like API
+    // dist.get(key) non-enumerable untuk API mirip Map.
     Object.defineProperty(dist, 'get', {
-      value: function(key) { return this[key]; },
+      value: function (key) { return this[key]; },
       writable: false,
       enumerable: false,
       configurable: false
     });
 
-    heap.insert(startId, 0);
-
-    while (!heap.isEmpty()) {
-      const { value: uId, priority: uDist } = heap.extractMin();
-
-      // Skip if we've found a better path already
-      if (uDist > dist[uId]) continue;
-
-      const u = this.nodes.get(uId);
-      for (const { neighborId: vId, distance } of u.getNeighbors()) {
-        const alt = uDist + distance;
-        if (alt < dist[vId]) {
-          dist[vId] = alt;
-          prev[vId] = uId;
-          heap.insert(vId, alt);
-        }
-      }
-    }
-
     return { dist, prev };
   }
 
   /**
-   * Get path from prev map to target using last dijkstra start node.
-   * Returns array of node IDs from start to target, or null if no path.
+   * Path to target dari dijkstra terakhir. Array id atau null.
+   * Throw jika dijkstra belum dipanggil (perilaku lama dipertahankan).
    */
   pathTo(prev, targetId) {
     const startId = this._lastDijkstraStartId;
-    if (!startId) {
-      throw new Error('No previous dijkstra run - call dijkstra() first');
-    }
+    if (!startId) throw new Error('No previous dijkstra run - call dijkstra() first');
     return Graph.pathTo(prev, targetId, startId);
   }
 
   /**
-   * Get path from prev map to target. O(path length).
-   * Returns array of node IDs from start to target, or null if no path.
+   * Static pathTo: rekonstruksi jalur dari prev map.
+   * Returns array id start->target, atau null bila target tak terjangkau.
    */
   static pathTo(prev, targetId, startId) {
-    // If target is the start node, return single-element path
     if (targetId === startId) return [targetId];
 
-    // If target not in prev map, no path exists
-    const has = (map, key) => map instanceof Map ? map.has(key) : Object.prototype.hasOwnProperty.call(map, key);
-    const get = (map, key) => map instanceof Map ? map.get(key) : map[key];
+    const has = Object.prototype.hasOwnProperty.call(prev, targetId);
+    if (!has) return null;
 
-    if (!has(prev, targetId)) return null;
-
-    const path = [];
+    const reversed = [];
     let current = targetId;
-    while (current !== undefined && has(prev, current)) {
-      path.unshift(current);
-      current = get(prev, current);
+    while (current !== undefined && Object.prototype.hasOwnProperty.call(prev, current)) {
+      reversed.push(current);
+      current = prev[current];
     }
-    // Add the start node
-    path.unshift(startId);
+    reversed.push(startId);
+    // Balik array lokal (output) tanpa unshift
+    const path = [];
+    for (let i = reversed.length - 1; i >= 0; i--) path.push(reversed[i]);
     return path;
   }
 
   /**
-   * Get all node IDs. O(V).
+   * Shortest path convenience: internal dijkstra (MinHeap) + pathTo.
+   * Returns { distance, path } atau null.
+   * Start==end -> distance 0, path [start]. Graph tak terhubung -> null.
    */
+  shortestPath(startId, endId) {
+    if (!this.hasNode(startId) || !this.hasNode(endId)) return null;
+    if (startId === endId) return { distance: 0, path: [startId] };
+
+    const { dist, prev } = this.dijkstra(startId);
+    const path = Graph.pathTo(prev, endId, startId);
+    if (!path) return null;
+    return { distance: dist[endId], path };
+  }
+
   getAllNodeIds() {
-    return Array.from(this.nodes.keys());
+    const arr = [];
+    for (const key of this._nodes.keys()) arr.push(key);
+    return arr;
   }
 
-  /**
-   * Get size (number of nodes). O(1).
-   */
-  size() {
-    return this.nodes.size;
-  }
-
-  /**
-   * Check if empty. O(1).
-   */
-  isEmpty() {
-    return this.nodes.size === 0;
-  }
-
-  /**
-   * Clear graph. O(1).
-   */
-  clear() {
-    this.nodes.clear();
-  }
+  size() { return this._nodes.size(); }
+  isEmpty() { return this._nodes.size() === 0; }
+  clear() { this._nodes.clear(); this._lastDijkstraStartId = null; }
 }

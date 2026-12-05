@@ -129,12 +129,22 @@ export function cariKategori(node, targetId) {
  * @param {Set|Array} b3CategoryIds - Set/Array of B3 category IDs (default: known B3 IDs)
  * @returns {boolean} True if node or any descendant is B3
  */
-export function adaB3(node, b3CategoryIds = new Set(['baterai-power-bank', 'tv-tabung-crt'])) {
+export function adaB3(node, b3CategoryIds) {
   // Base case: node is null/undefined
   if (!node) return false;
 
-  // Base case: this node is B3
-  if (b3CategoryIds.has(node.id)) return true;
+  // Base case: this node is B3.
+  // Pemanggil boleh kirim Set (punya .has), Array (.includes), atau null/undefined
+  // untuk memakai default eksplisit di bawah.
+  let isB3Id = false;
+  if (b3CategoryIds && typeof b3CategoryIds.has === 'function') {
+    isB3Id = b3CategoryIds.has(node.id);
+  } else if (Array.isArray(b3CategoryIds)) {
+    isB3Id = b3CategoryIds.includes(node.id);
+  } else {
+    isB3Id = node.id === 'baterai-power-bank' || node.id === 'tv-tabung-crt';
+  }
+  if (isB3Id) return true;
 
   // Also check by name as fallback (case-insensitive)
   const name = (node.data?.name || '').toLowerCase();

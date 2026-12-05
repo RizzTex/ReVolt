@@ -1,93 +1,149 @@
 /**
- * N-ary Tree implementation.
- * Used for: categories tree and regions tree (loaded from DB with parent_id).
- * Each node can have multiple children.
+ * N-ary Tree implementation using custom linked list for children.
+ * No Array/Map/Set as internal storage.
+ * Children disimpan sebagai singly linked list lewat pointer firstChild/nextSibling.
+ * TreeNode.addChild/removeChild dipertahankan untuk kompatibilitas.
+ * node.children tetap ada sebagai GETTER read-only yang membangun array KELUARAN
+ * dari linked list (dipakai recursion.js, impact.js, lab.js).
  */
+import { Stack } from './stack.js';
+import { Queue } from './queue.js';
+
 export class TreeNode {
   constructor(id, data = {}) {
     this.id = id;
     this.data = data; // additional metadata (name, type, etc.)
-    this.children = [];
     this.parent = null;
+    this.firstChild = null;
+    this.nextSibling = null;
+    this._size = 1; // jumlah node di subtree ini, termasuk diri sendiri
   }
 
   /**
-   * Add child node. O(1) amortized.
+   * Add child node. O(k) where k = number of children: sisip di tail
+   * untuk mempertahankan urutan insertion (DFS/BFS deterministik).
    */
   addChild(childNode) {
+    if (!childNode) return null;
     childNode.parent = this;
-    this.children.push(childNode);
+    childNode.nextSibling = null;
+    if (!this.firstChild) {
+      this.firstChild = childNode;
+    } else {
+      let current = this.firstChild;
+      while (current.nextSibling) current = current.nextSibling;
+      current.nextSibling = childNode;
+    }
+    this._updateSize(childNode._size);
     return childNode;
   }
 
   /**
-   * Remove child node. O(n) where n = number of children.
+   * Remove child node. O(k) where k = number of children.
    */
   removeChild(childNode) {
-    const index = this.children.indexOf(childNode);
-    if (index !== -1) {
-      this.children.splice(index, 1);
-      childNode.parent = null;
-      return true;
+    if (!childNode || childNode.parent !== this) return false;
+
+    let prev = null;
+    let current = this.firstChild;
+    while (current) {
+      if (current === childNode) {
+        if (prev) {
+          prev.nextSibling = current.nextSibling;
+        } else {
+          this.firstChild = current.nextSibling;
+        }
+        current.parent = null;
+        current.nextSibling = null;
+        this._updateSize(-childNode._size);
+        return true;
+      }
+      prev = current;
+      current = current.nextSibling;
     }
     return false;
+  }
+
+  _updateSize(delta) {
+    this._size += delta;
+    if (this.parent) {
+      this.parent._updateSize(delta);
+    }
+  }
+
+  /**
+   * Children sebagai array (getter read-only, array hanya untuk keluaran).
+   * Kode lama yang mengiterasi node.children tetap jalan.
+   */
+  get children() {
+    const arr = [];
+    let current = this.firstChild;
+    while (current) {
+      arr.push(current);
+      current = current.nextSibling;
+    }
+    return arr;
   }
 }
 
 export class Tree {
   constructor() {
     this.root = null;
-    this._nodeMap = new Map(); // id -> TreeNode (for O(1) lookup)
   }
 
   /**
-   * Insert node under parent. O(1) with Map lookup.
+   * Cari node by id lewat traversal DFS memakai Stack proyek. O(n).
+   * @returns {TreeNode|null}
+   */
+  _findNode(id) {
+    if (!this.root) return null;
+    const stack = new Stack();
+    stack.push(this.root);
+    while (!stack.isEmpty()) {
+      const node = stack.pop();
+      if (node.id === id) return node;
+      let child = node.firstChild;
+      while (child) {
+        stack.push(child);
+        child = child.nextSibling;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Insert node under parent. O(n) karena pencarian parent via traversal.
    * If parentId is null/undefined, becomes root (replaces existing root).
    * Throws if parentId not found.
    */
   insert(parentId, node) {
-    if (this._nodeMap.has(node.id)) {
+    if (this._findNode(node.id)) {
       throw new Error(`Node with id ${node.id} already exists`);
     }
 
     if (parentId === null || parentId === undefined) {
-      if (this.root) {
-        // Remove old root from map
-        this._removeFromMap(this.root);
-      }
+      // Root baru menggantikan seluruh tree lama.
       this.root = node;
+      node.parent = null;
     } else {
-      const parent = this._nodeMap.get(parentId);
+      const parent = this._findNode(parentId);
       if (!parent) {
         throw new Error(`Parent node with id ${parentId} not found`);
       }
       parent.addChild(node);
     }
-    this._nodeMap.set(node.id, node);
     return node;
   }
 
   /**
-   * Helper to recursively remove node and descendants from map.
-   */
-  _removeFromMap(node) {
-    this._nodeMap.delete(node.id);
-    for (const child of node.children) {
-      this._removeFromMap(child);
-    }
-  }
-
-  /**
-   * Delete node by id (removes subtree). O(n) where n = subtree size.
+   * Delete node by id (removes subtree). O(n) pencarian + O(k) unlink.
    * Returns true if deleted, false if not found.
-   * Throws if node is still referenced (in use) - caller should check before deleting.
    */
   delete(id) {
-    const node = this._nodeMap.get(id);
+    const node = this._findNode(id);
     if (!node) return false;
 
     if (node === this.root) {
-      this._removeFromMap(this.root);
       this.root = null;
       return true;
     }
@@ -95,55 +151,71 @@ export class Tree {
     if (node.parent) {
       node.parent.removeChild(node);
     }
-    this._removeFromMap(node);
     return true;
   }
 
   /**
-   * Search node by id or predicate. O(n) worst case, O(1) for id with Map.
+   * Search node by id or predicate.
+   * O(n) untuk id (traversal DFS), O(n) untuk predicate.
    */
   search(idOrFn) {
     if (typeof idOrFn === 'function') {
-      // Linear search through all nodes
-      for (const node of this._nodeMap.values()) {
+      if (!this.root) return null;
+      const stack = new Stack();
+      stack.push(this.root);
+      while (!stack.isEmpty()) {
+        const node = stack.pop();
         if (idOrFn(node)) return node;
+        let child = node.firstChild;
+        while (child) {
+          stack.push(child);
+          child = child.nextSibling;
+        }
       }
       return null;
-    } else {
-      // Direct lookup by id
-      return this._nodeMap.get(idOrFn) || null;
     }
+    return this._findNode(idOrFn);
   }
 
   /**
-   * Depth-first search traversal. O(n).
+   * Depth-first search traversal using project Stack. O(n).
    * visit(node) called for each node in pre-order.
    */
   dfs(visit) {
     if (!this.root) return;
-    const stack = [this.root];
-    while (stack.length > 0) {
+    const stack = new Stack();
+    stack.push(this.root);
+    while (!stack.isEmpty()) {
       const node = stack.pop();
       visit(node);
       // Push children in reverse order for correct left-to-right traversal
-      for (let i = node.children.length - 1; i >= 0; i--) {
-        stack.push(node.children[i]);
+      const children = [];
+      let child = node.firstChild;
+      while (child) {
+        children.push(child);
+        child = child.nextSibling;
+      }
+      for (let i = children.length - 1; i >= 0; i--) {
+        stack.push(children[i]);
       }
     }
   }
 
   /**
-   * Breadth-first search traversal. O(n).
+   * Breadth-first search traversal using project Queue. O(n).
    * visit(node) called for each node level by level.
    */
   bfs(visit) {
     if (!this.root) return;
-    const queue = [this.root];
-    while (queue.length > 0) {
-      const node = queue.shift();
+    const queue = new Queue();
+    queue.enqueue(this.root);
+    while (!queue.isEmpty()) {
+      const node = queue.dequeue();
       visit(node);
-      for (const child of node.children) {
-        queue.push(child);
+      let child = node.firstChild;
+      while (child) {
+        queue.enqueue(child);
+        child = child.nextSibling;
       }
     }
   }
@@ -154,12 +226,15 @@ export class Tree {
   depth() {
     if (!this.root) return 0;
     let maxDepth = 0;
-    const stack = [{ node: this.root, depth: 1 }];
-    while (stack.length > 0) {
+    const stack = new Stack();
+    stack.push({ node: this.root, depth: 1 });
+    while (!stack.isEmpty()) {
       const { node, depth } = stack.pop();
-      maxDepth = Math.max(maxDepth, depth);
-      for (const child of node.children) {
+      if (depth > maxDepth) maxDepth = depth;
+      let child = node.firstChild;
+      while (child) {
         stack.push({ node: child, depth: depth + 1 });
+        child = child.nextSibling;
       }
     }
     return maxDepth;
@@ -178,14 +253,16 @@ export class Tree {
    * Get all node IDs. O(n).
    */
   getAllIds() {
-    return Array.from(this._nodeMap.keys());
+    const arr = [];
+    this.dfs(node => arr.push(node.id));
+    return arr;
   }
 
   /**
-   * Get size (number of nodes). O(1).
+   * Get size (number of nodes). O(1) via root._size.
    */
   size() {
-    return this._nodeMap.size;
+    return this.root ? this.root._size : 0;
   }
 
   /**
@@ -200,40 +277,43 @@ export class Tree {
    */
   clear() {
     this.root = null;
-    this._nodeMap.clear();
   }
 
   /**
-   * Get path from root to node (array of node IDs). O(n).
+   * Get path from root to node (array of node IDs). O(depth).
    * Returns null if node not found.
    */
   getPathTo(id) {
-    const node = this._nodeMap.get(id);
+    const node = this._findNode(id);
     if (!node) return null;
 
-    const path = [];
+    // Bangun dari node ke atas, lalu balik (tanpa unshift).
+    const reversed = [];
     let current = node;
     while (current) {
-      path.unshift(current.id);
+      reversed.push(current.id);
       current = current.parent;
     }
-    return path;
+    return reversed.reverse();
   }
 
   /**
    * Get all descendants of a node (including self). O(n) where n = subtree size.
    */
   getSubtree(id) {
-    const node = this._nodeMap.get(id);
+    const node = this._findNode(id);
     if (!node) return [];
 
     const result = [];
-    const stack = [node];
-    while (stack.length > 0) {
+    const stack = new Stack();
+    stack.push(node);
+    while (!stack.isEmpty()) {
       const current = stack.pop();
       result.push(current);
-      for (const child of current.children) {
+      let child = current.firstChild;
+      while (child) {
         stack.push(child);
+        child = child.nextSibling;
       }
     }
     return result;

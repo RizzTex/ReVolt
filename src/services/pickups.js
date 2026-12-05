@@ -1,7 +1,5 @@
 // src/services/pickups.js — Service untuk penjemputan & routing armada
 
-import { dijkstra } from '../utils/graph.js';
-
 class PickupsService {
   constructor(db, memory) {
     this.db = db;
@@ -36,7 +34,7 @@ class PickupsService {
     let bestIdleSejak = null;
     
     for (const fleet of idleFleets) {
-      const route = dijkstra(graph, fleet.node_id, titikNodeId);
+      const route = graph.shortestPath(fleet.node_id, titikNodeId);
       if (!route || route.distance === Infinity) continue;
       
       if (route.distance < bestDistance || 
@@ -276,13 +274,13 @@ class PickupsService {
     const poskoNodeId = this._getPoskoNodeId();
     
     // Rute 1: posisi armada → titik pickup
-    const route1 = dijkstra(graph, fleet.node_id, pickup.titik_node_id);
+    const route1 = graph.shortestPath(fleet.node_id, pickup.titik_node_id);
     if (!route1 || route1.distance === Infinity) {
       throw new Error('Tidak ada rute tersedia ke titik pickup');
     }
     
     // Rute 2: titik pickup → posko
-    const route2 = dijkstra(graph, pickup.titik_node_id, poskoNodeId);
+    const route2 = graph.shortestPath(pickup.titik_node_id, poskoNodeId);
     if (!route2 || route2.distance === Infinity) {
       throw new Error('Tidak ada rute tersedia dari titik pickup ke posko');
     }

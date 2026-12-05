@@ -1,43 +1,29 @@
-# TASKS.md — ReVolt Orkestrasi Tahap 6–9
+# TASKS.md — ReVolt Orkestrasi
 
-## Tim
-- **Orkestrator**: Hermes (session ini)
-- **Dev (Senior Coder)**: sub-agent `sa-0-ca759959`
-- **QA (Adversarial)**: sub-agent `sa-1-5a878c1b`
-- **Researcher**: sub-agent untuk Tahap 9 (laporan)
+## Riwayat
+Tahap 6–9: lihat commit `d55b575`..`d083e34` dan `LAPORAN_TAHAP9.md`.
+Catatan: klaim kepatuhan struktur data di laporan tahap 9 dibatalkan oleh pemeriksaan manual 2026-12-05; sub-tahap 10.S memperbaikinya.
 
-## Alur
-Tahap 6 → QA loop → Tahap 7 → QA loop → Tahap 8 → QA loop → Tahap 9
+## Sub-tahap 10.S — Struktur data tanpa Array/Map/Set sebagai penyimpanan inti
+Branch: `tahap-10s`
 
----
+### Baseline (wajib)
+`npm test`: tests 376, suites 69, pass 376, fail 0, cancelled 0, skipped 0, todo 0.
 
-## Tahap 6 — Service, bongkar komponen, halaman part
-- [ ] Dev: test/tahap6.test.js (alur service, komponen CRUD, part, undo, B3, restart)
-- [ ] Dev: fix bug implementasi yang ditemukan
-- [ ] QA: npm test hijau + audit edge cases + DoD SPEC §10
-- [ ] Orkestrator: update PROGRESS.md, commit, lanjut Tahap 7
+### Rencana
+- [x] coup: inventaris pemakai API/internal Tree, Graph, utils/graph (read-only).
+- [x] jax: tulis ulang tree.js dan graph.js dengan linked list buatan sendiri + run-id.
+- [x] jax: recursion.js tanpa Set default; pickups.js memakai graph.shortestPath; hapus utils/graph.js.
+- [x] jax: perbarui akses internal lama di src/ dan test/.
+- [x] jax: tambah test/policy-structures.test.js + kasus Tree/Graph wajib.
+- [x] jax: jalankan npm test sampai fail 0/cancelled 0.
+- [x] luna: verifikasi independen DoD, grep, diff, dan bukti mentah.
+- [x] andy: laporkan sesuai SPEC §13 lalu berhenti.
 
-## Tahap 7 — API scan logam, simulator, lot logam
-- [ ] Dev: POST /api/iot/scan (device_id + API key, enqueue scan -> metal_scans saat dequeue)
-- [ ] Dev: POST /api/lots (petugas buat lot logam, admin pilih smelter, Dijkstra P1->S1)
-- [ ] Dev: test/tahap7.test.js
-- [ ] QA: verifikasi 401 tanpa API key, FIFO scan, lot -> smelter (11.0 km)
-- [ ] Orkestrator: update PROGRESS.md, commit, lanjut Tahap 8
+### Batas keras
+- Hanya 10.S; tanpa frontend/fitur lain.
+- Jangan timpa modifikasi preexisting `src/services/impact.js`; jangan commit `SPEC/spec_tahap10_ui.md`.
+- Tidak commit/push.
 
-## Tahap 8 — Dashboard dampak + Lab Struktur Data
-- [ ] Dev: GET /api/impact (rekursif per cabang Tree)
-- [ ] Dev: GET /api/lab/:struktur (stack, queue, linked list, tree, rekursif, graph)
-- [ ] Dev: test/tahap8.test.js
-- [ ] QA: verifikasi setiap struktur via Lab sesuai PRD §13
-- [ ] Orkestrator: update PROGRESS.md, commit, lanjut Tahap 9
-
-## Tahap 9 — Pengujian menyeluruh + laporan
-- [ ] QA: cek semua kriteria PRD §15 satu per satu
-- [ ] Researcher: kumpulkan sumber untuk statistik e-waste/regulasi (jika dipakai)
-- [ ] Dev: perbaiki temuan
-- [ ] Orkestrator: laporan akhir + commit
-
-## Current State
-- Branch: `tahap-4` (Tahap 4-5 sudah di-commit)
-- Test: 336 pass / 0 fail (baseline sebelum Tahap 6)
-- Tahap 6: IN PROGRESS (dev + QA subagent)
+### Status
+SELESAI — QA luna PASS. npm test 440 pass / 0 fail / 0 cancelled. Grep pola terlarang kosong. Tidak commit/push. Laporan akhir sesuai SPEC §13 disampaikan ke manusia; menunggu persetujuan tahap berikutnya.
