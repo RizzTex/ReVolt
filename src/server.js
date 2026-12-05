@@ -32,6 +32,11 @@ app.use('/uploads', express.static(uploadDir));
 // Frontend Lab Struktur Data & Dashboard Dampak (Tahap 8)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
+// Root landing page
+app.get('/', (req, res) => {
+  res.redirect('/lab.html');
+});
+
 // --- Koneksi Database ---
 const db = new Database(process.env.DB_PATH || './revolt.sqlite', { verbose: console.log });
 
