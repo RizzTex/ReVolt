@@ -34,12 +34,12 @@ function insertIfNotExists(table, checkSql, checkParams, insertSql, insertParams
 }
 
 // ==========================================
-// 1. AKUN CONTOH (password: revolt123, admin123 untuk admin)
+// 1. AKUN CONTOH (password: revolt123 untuk semua akun, sesuai SPEC §8.4)
 // ==========================================
 
 async function seedUsers() {
   const users = [
-    { name: 'Admin', email: 'admin@revolt.test', password: 'admin123', role: 'admin', sub_tugas: null },
+    { name: 'Admin', email: 'admin@revolt.test', password: 'revolt123', role: 'admin', sub_tugas: null },
     { name: 'Petugas Posko', email: 'petugas.posko@revolt.test', password: 'revolt123', role: 'petugas', sub_tugas: 'posko' },
     { name: 'Driver 1', email: 'driver1@revolt.test', password: 'revolt123', role: 'driver', sub_tugas: 'armada' },
     { name: 'Driver 2', email: 'driver2@revolt.test', password: 'revolt123', role: 'driver', sub_tugas: 'armada' },
@@ -52,14 +52,18 @@ async function seedUsers() {
 
   for (const u of users) {
     const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(u.email);
-    if (!exists) {
+    if (exists) {
+      // Sinkronkan akun dev agar perubahan password di seed berlaku juga di DB lama.
       const hashedPw = await hashPassword(u.password);
-      db.prepare('INSERT INTO users (name, email, password, role, sub_tugas) VALUES (?, ?, ?, ?, ?)')
-        .run(u.name, u.email, hashedPw, u.role, u.sub_tugas);
-      console.log(`[seed] User created: ${u.email} (${u.role})`);
-    } else {
-      console.log(`[seed] User exists: ${u.email}`);
+      db.prepare('UPDATE users SET password = ?, role = ?, sub_tugas = ? WHERE email = ?')
+        .run(hashedPw, u.role, u.sub_tugas, u.email);
+      console.log(`[seed] User diperbarui: ${u.email} (${u.role})`);
+      continue;
     }
+    const hashedPw = await hashPassword(u.password);
+    db.prepare('INSERT INTO users (name, email, password, role, sub_tugas) VALUES (?, ?, ?, ?, ?)')
+      .run(u.name, u.email, hashedPw, u.role, u.sub_tugas);
+    console.log(`[seed] User created: ${u.email} (${u.role})`);
   }
 }
 

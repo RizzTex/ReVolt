@@ -84,7 +84,7 @@ after(async () => {
 
 describe('Tahap 1 — Auth & Role Middleware', () => {
   test('POST /api/auth/login — admin login sukses (200)', async () => {
-    const { statusCode, body, cookie } = await login('admin@revolt.test', 'admin123');
+    const { statusCode, body, cookie } = await login('admin@revolt.test', 'revolt123');
     assert.equal(statusCode, 200);
     assert.ok(body.user);
     assert.equal(body.user.role, 'admin');
@@ -129,7 +129,7 @@ describe('Tahap 1 — Auth & Role Middleware', () => {
 
   // Role middleware tests
   test('GET /api/admin/dashboard — admin bisa akses (200)', async () => {
-    const { cookie } = await login('admin@revolt.test', 'admin123');
+    const { cookie } = await login('admin@revolt.test', 'revolt123');
     const res = await request('GET', '/api/admin/dashboard', { cookie });
     assert.equal(res.statusCode, 200);
     assert.ok(JSON.stringify(res.body).includes('Dashboard admin'));

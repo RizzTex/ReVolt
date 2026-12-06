@@ -29,13 +29,8 @@ const jwtExpiresIn = process.env.JWT_EXPIRES_IN || '24h';
 app.use(express.json());
 app.use(cookieParser());
 app.use('/uploads', express.static(uploadDir));
-// Frontend Lab Struktur Data & Dashboard Dampak (Tahap 8)
+// Frontend statis (index.html menjadi beranda publik; lab.html tetap di /lab.html)
 app.use(express.static(path.join(__dirname, '..', 'public')));
-
-// Root landing page
-app.get('/', (req, res) => {
-  res.redirect('/lab.html');
-});
 
 // --- Koneksi Database ---
 const db = new Database(process.env.DB_PATH || './revolt.sqlite', { verbose: console.log });

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReVolt — Barang Bekas Layak Pakai & Daur Ulang Elektronik</title>
+  <meta name="description" content="ReVolt mempertemukan barang elektronik bekas layak pakai dengan pembeli, dan mengelola daur ulang sisa komponen secara bertanggung jawab.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    renderNav();
+  </script>
+  <style>
+    :root { --ink:#16202b; --muted:#5f6b7a; --accent:#1f7a5a; --bg:#f6f7f9; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); }
+    .status-dot { width:10px; height:10px; border-radius:50%; display:inline-block; }
+    .status-ok { background:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.2); }
+    .status-err { background:#ef4444; box-shadow:0 0 0 3px rgba(239,68,68,.2); }
+    .status-wait { background:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.2); }
+  </style>
+</head>
+<body>
+  <nav id="site-nav"></nav>
+
+  <!-- Hero -->
+  <header class="bg-gradient-to-br from-green-700 to-green-900 text-white">
+    <div class="max-w-6xl mx-auto px-4 py-16 sm:py-24 text-center">
+      <h1 class="text-3xl sm:text-5xl font-bold leading-tight mb-4">
+        Barang elektronik bekas,<br class="hidden sm:block"> jadi bernilai lagi.
+      </h1>
+      <p class="text-green-100 text-base sm:text-lg max-w-2xl mx-auto mb-8">
+        ReVolt mempertemukan barang bekas layak pakai dengan pembeli baru, dan mengelola sisa
+        komponennya untuk daur ulang yang bertanggung jawab.
+      </p>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <a href="/login.html" class="px-6 py-3 bg-white text-green-800 font-semibold rounded-lg hover:bg-green-50 transition-colors">Masuk</a>
+        <a href="/register.html" class="px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-500 border border-green-500 transition-colors">Daftar Akun</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-12">
+    <!-- Status backend -->
+    <section class="mb-12" aria-labelledby="health-title">
+      <div class="bg-white rounded-xl border border-gray-200 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 id="health-title" class="text-base font-semibold text-gray-900 flex items-center gap-2">
+            <span id="health-dot" class="status-dot status-wait"></span>
+            Status Layanan
+          </h2>
+          <p id="health-text" class="text-sm text-gray-500 mt-1" aria-live="polite">Memeriksa koneksi ke server…</p>
+        </div>
+        <button id="btn-health" type="button" class="text-sm px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium transition-colors self-start sm:self-auto">
+          Periksa Ulang
+        </button>
+      </div>
+    </section>
+
+    <!-- Fitur akan datang -->
+    <section aria-labelledby="features-title">
+      <h2 id="features-title" class="text-xl font-bold text-gray-900 mb-2 text-center">Apa yang akan hadir</h2>
+      <p class="text-center text-gray-500 mb-8 max-w-xl mx-auto">
+        Tahap ini baru fondasi. Fitur-fitur berikut sedang disiapkan dan akan tersedia bertahap.
+      </p>
+
+      <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <!-- Kartu fitur -->
+        <article class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+          <div class="w-10 h-10 rounded-lg bg-green-100 text-green-700 flex items-center justify-center mb-3 text-lg font-bold">🛒</div>
+          <h3 class="font-semibold text-gray-900 mb-1">Beranda Penjualan</h3>
+          <p class="text-sm text-gray-500">Telusuri barang bekas layak pakai dengan foto, harga, kondisi, dan label khusus seperti "Hasil service".</p>
+          <span class="inline-block mt-3 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">Segera hadir</span>
+        </article>
+
+        <article class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+          <div class="w-10 h-10 rounded-lg bg-green-100 text-green-700 flex items-center justify-center mb-3 text-lg font-bold">📦</div>
+          <h3 class="font-semibold text-gray-900 mb-1">Jual Barang</h3>
+          <p class="text-sm text-gray-500">Unggah foto barang, pilih kategori, tentukan kondisi, dan antar sendiri atau minta dijemput.</p>
+          <span class="inline-block mt-3 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">Segera hadir</span>
+        </article>
+
+        <article class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+          <div class="w-10 h-10 rounded-lg bg-green-100 text-green-700 flex items-center justify-center mb-3 text-lg font-bold">🚚</div>
+          <h3 class="font-semibold text-gray-900 mb-1">Lacak Armada</h3>
+          <p class="text-sm text-gray-500">Pantau posisi armada penjemput dan status perjalanan secara langsung di peta.</p>
+          <span class="inline-block mt-3 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">Segera hadir</span>
+        </article>
+
+        <article class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+          <div class="w-10 h-10 rounded-lg bg-green-100 text-green-700 flex items-center justify-center mb-3 text-lg font-bold">🔧</div>
+          <h3 class="font-semibold text-gray-900 mb-1">Pengecekan & Service</h3>
+          <p class="text-sm text-gray-500">Petugas posko mencatat hasil cek kondisi dan rekomendasi, lalu menentukan barang dijual, di-service, atau didaur ulang.</p>
+          <span class="inline-block mt-3 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">Segera hadir</span>
+        </article>
+
+        <article class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+          <div class="w-10 h-10 rounded-lg bg-green-100 text-green-700 flex items-center justify-center mb-3 text-lg font-bold">♻️</div>
+          <h3 class="font-semibold text-gray-900 mb-1">Daur Ulang & Donasi</h3>
+          <p class="text-sm text-gray-500">Barang yang tak layak dijual didaur ulang; yang tak laku setelah 15 hari disalurkan ke mitra donasi.</p>
+          <span class="inline-block mt-3 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">Segera hadir</span>
+        </article>
+
+        <article class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+          <div class="w-10 h-10 rounded-lg bg-green-100 text-green-700 flex items-center justify-center mb-3 text-lg font-bold">📊</div>
+          <h3 class="font-semibold text-gray-900 mb-1">Dashboard Dampak</h3>
+          <p class="text-sm text-gray-500">Lihat perkiraan pengurangan CO₂ dan jumlah barang yang berhasil diselamatkan dari limbah elektronik.</p>
+          <span class="inline-block mt-3 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">Segera hadir</span>
+        </article>
+      </div>
+    </section>
+
+    <!-- Lab admin (sudah ada) -->
+    <section class="mt-12" aria-labelledby="lab-title">
+      <div class="bg-white rounded-xl border border-gray-200 p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 id="lab-title" class="text-base font-semibold text-gray-900">Lab Struktur Data</h2>
+          <p class="text-sm text-gray-500 mt-1">Halaman uji struktur data & dashboard dampak (khusus Admin) sudah tersedia.</p>
+        </div>
+        <a href="/lab.html" class="text-sm px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium transition-colors self-start sm:self-auto">Buka Lab</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-gray-200 mt-8">
+    <div class="max-w-6xl mx-auto px-4 py-8 text-center text-sm text-gray-500">
+      <p class="font-semibold text-gray-700 mb-1">ReVolt</p>
+      <p>Platform barang bekas & daur ulang elektronik. Tahap 10.0 — fondasi antarmuka.</p>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { api } from '/js/api.js';
+
+    const dot = document.getElementById('health-dot');
+    const text = document.getElementById('health-text');
+    const btn = document.getElementById('btn-health');
+
+    async function checkHealth() {
+      dot.className = 'status-dot status-wait';
+      text.textContent = 'Memeriksa koneksi ke server…';
+      try {
+        const data = await api('/api/public/health');
+        const status = data && data.status ? data.status : 'ok';
+        dot.className = 'status-dot status-ok';
+        text.textContent = 'Server aktif (' + status + '). Layanan berjalan normal.';
+      } catch (err) {
+        dot.className = 'status-dot status-err';
+        text.textContent = 'Gagal terhubung ke server: ' + (err.message || 'tidak diketahui') + '. Coba periksa ulang.';
+      }
+    }
+
+    btn.addEventListener('click', checkHealth);
+    checkHealth();
+  </script>
+</body>
+</html>

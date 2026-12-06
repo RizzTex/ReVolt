@@ -27,3 +27,33 @@ Branch: `tahap-10s`
 
 ### Status
 SELESAI — QA luna PASS. npm test 440 pass / 0 fail / 0 cancelled. Grep pola terlarang kosong. Tidak commit/push. Laporan akhir sesuai SPEC §13 disampaikan ke manusia; menunggu persetujuan tahap berikutnya.
+
+## Sub-tahap 10.0 — Prasyarat dan Fondasi
+Branch: `tahap-10-0`
+
+### Baseline (wajib)
+- `npm test`: tests 440, pass 440, fail 0, cancelled 0.
+- `node --check db/seed.js`: exit 0, output kosong (SyntaxError lama sudah tidak ada).
+- `public/`: hanya `.gitkeep` dan `lab.html`; `Docs/API.md` belum ada.
+- `src/server.js`: redirect `/` → `/lab.html` sudah dihapus orkestrator; `express.static` melayani `public/index.html`.
+
+### Rencana
+- [ ] coup: Docs/API.md endpoint nyata + contoh curl asli; tandai endpoint PRD yang belum ada.
+- [ ] jax: public/js/api.js, auth.js, nav.js, login.html, register.html, index.html.
+- [ ] luna: audit seed, grep struktur data, draft PROGRESS.md; QA independen.
+- [ ] andy: npm test, verifikasi browser 4 akun, PROGRESS.md, laporan SPEC §13 lalu berhenti.
+
+### DoD
+- npm test fail 0, cancelled 0.
+- Docs/API.md ada dan sesuai endpoint nyata.
+- Login/logout bekerja dari browser untuk admin, petugas, driver, pengguna.
+- `/` tidak lagi dialihkan ke `/lab.html`.
+- Temuan Map/Set/Array dilaporkan.
+- PROGRESS.md: tahap 9 "belum selesai"; baris 10.0–10G ditambahkan.
+
+### Batas keras
+- Tidak ada endpoint karangan, dependensi baru, atau 3D.
+- Tidak commit/push.
+
+### Status
+IN PROGRESS — fondasi frontend, API.md, dan audit berjalan paralel.
