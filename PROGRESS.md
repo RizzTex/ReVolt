@@ -16,6 +16,8 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 | 8 | Dashboard dampak, Lab Struktur Data | Setiap struktur bisa dites dari halaman Lab sesuai PRD bagian 13 | belum mulai |
 | 9 | Pengujian menyeluruh, laporan | Semua kriteria PRD bagian 15 diperiksa satu per satu; daftar hasil dilampirkan | belum mulai |
 | 10.S | Pemulihan kepatuhan struktur data: Tree/Graph tanpa Array/Map/Set sebagai penyimpanan inti; Dijkstra disatukan | `npm test` hijau fail 0/cancelled 0; grep pola terlarang kosong; test policy + kasus tepi; QA PASS | selesai (QA PASS) |
+| 10.0 | Prasyarat dan fondasi frontend (API.md, login, nav, beranda) | `npm test` hijau, `Docs/API.md` lengkap, login 4 role aktif, `/` bebas redirect, UI responsif | selesai |
+| 10A | Halaman publik marketplace (beranda, detail, parts) | Tiga halaman dengan data seed, filter/cari jalan, tombol Beli arahkan ke login | dikerjakan |
 
 ## Catatan tahap 0
 

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
+  <rect width="400" height="300" fill="#f3f4f6"/>
+  <rect x="80" y="60" width="240" height="120" rx="4" fill="#111827"/>
+  <rect x="100" y="80" width="200" height="80" rx="2" fill="#7f1d1d"/>
+  <rect x="140" y="100" width="120" height="12" rx="2" fill="#991b1b"/>
+  <rect x="140" y="120" width="80" height="8" rx="2" fill="#dc2626"/>
+  <circle cx="200" cy="190" r="20" fill="#4b5563"/>
+  <text x="200" y="280" font-family="system-ui" font-size="14" fill="#9ca3af" text-anchor="middle">Baterai Demo</text>
+</svg>

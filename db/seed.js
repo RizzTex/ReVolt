@@ -357,6 +357,180 @@ async function seedIotDevices() {
 }
 
 // ==========================================
+// 10. SHOWCASE SAMPLE ITEMS (TAYANG_JUAL) — only in dev
+// ==========================================
+async function seedShowcaseItems() {
+  if (process.env.NODE_ENV === 'production') {
+    console.log('[seed] Skip showcase sample items (production)');
+    return;
+  }
+
+  // Ambil admin dan petugas IDs
+  const admin = db.prepare('SELECT id FROM users WHERE role = ?').get('admin');
+  const petugas = db.prepare('SELECT id FROM users WHERE role = ?').get('petugas');
+  if (!admin || !petugas) {
+    console.log('[seed] Admin/petugas not found, skip showcase items');
+    return;
+  }
+
+  // Kategori level 2 IDs dari trees_kategori
+  // 6: Laptop, 7: PC Desktop, 8: Monitor, 10: Smartphone, 11: Tablet, 12: TV Layar Datar, 14: Kabel & Charger, 15: Baterai & Power Bank
+  const showcaseItems = [
+    {
+      title: 'Laptop Gaming ASUS ROG',
+      deskripsi: 'Laptop gaming performa tinggi, RAM 16GB, SSD 512GB. Masih bagus, jarang dipakai.',
+      kategori_id: 6,
+      kondisi: 'berfungsi_baik',
+      harga: 7500000,
+      photo: '/img/demo/laptop.svg',
+      service: false,
+      daysAgo: 2, // baru ditayangkan
+    },
+    {
+      title: 'PC Desktop Rakitan Custom',
+      deskripsi: 'PC desktop rakitan, Ryzen 5, RTX 3060, 32GB RAM. Cocok gaming & kerja.',
+      kategori_id: 7,
+      kondisi: 'berfungsi_baik',
+      harga: 6800000,
+      photo: '/img/demo/pc-desktop.svg',
+      service: true, // Hasil service
+      daysAgo: 5,
+    },
+    {
+      title: 'Monitor Dell 27" IPS',
+      deskripsi: 'Monitor Dell UltraSharp 27 inci, resolusi 1440p, 144Hz. Kondisi mulus, no dead pixel.',
+      kategori_id: 8,
+      kondisi: 'berfungsi_baik',
+      harga: 2200000,
+      photo: '/img/demo/monitor.svg',
+      service: false,
+      daysAgo: 10, // mendekati 15 hari
+    },
+    {
+      title: 'iPhone 13 Pro 128GB',
+      deskripsi: 'iPhone 13 Pro warna Sierra Blue, baterai 85%, tidak ada goresan layar. Lengkap box.',
+      kategori_id: 10,
+      kondisi: 'berfungsi_baik',
+      harga: 8500000,
+      photo: '/img/demo/smartphone.svg',
+      service: false,
+      daysAgo: 14, // sangat mendekati 15 hari
+    },
+    {
+      title: 'iPad Air Gen 5 WiFi 64GB',
+      deskripsi: 'iPad Air 5 warna Space Gray, kondisi bagus, pencil support. Cocok untuk desain.',
+      kategori_id: 11,
+      kondisi: 'rusak_ringan',
+      harga: 4500000,
+      photo: '/img/demo/tablet.svg',
+      service: true, // Hasil service
+      daysAgo: 3,
+    },
+    {
+      title: 'Smart TV Samsung 55" 4K',
+      deskripsi: 'Smart TV Samsung Crystal UHD 55 inci, Tizen OS, remote original. Sudah servis panel.',
+      kategori_id: 12,
+      kondisi: 'berfungsi_baik',
+      harga: 3800000,
+      photo: '/img/demo/tv.svg',
+      service: true, // Hasil service
+      daysAgo: 12, // mendekati 15 hari
+    },
+    {
+      title: 'Set Kabel & Charger Lengkap',
+      deskripsi: 'Paket kabel USB-C, Lightning, MicroUSB + charger 65W GaN. Baru dibuka.',
+      kategori_id: 14,
+      kondisi: 'berfungsi_baik',
+      harga: 350000,
+      photo: '/img/demo/kabel.svg',
+      service: false,
+      daysAgo: 1,
+    },
+    {
+      title: 'Power Bank 20000mAh Fast Charge',
+      deskripsi: 'Power bank kapasitas besar, support PD 30W, dua port USB-C. Baterai masih kuat.',
+      kategori_id: 15,
+      kondisi: 'rusak_ringan',
+      harga: 280000,
+      photo: '/img/demo/baterai.svg',
+      service: false,
+      daysAgo: 7,
+    },
+  ];
+
+  let created = 0;
+  let skipped = 0;
+
+  for (const item of showcaseItems) {
+    // Idempotensi: cek apakah item dengan judul ini sudah ada
+    const existing = db.prepare('SELECT id FROM items WHERE judul = ?').get(item.title);
+    if (existing) {
+      skipped++;
+      continue;
+    }
+
+    // Hitung tayang_at berdasarkan daysAgo
+    const tayangAt = new Date(Date.now() - item.daysAgo * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .substring(0, 19);
+
+    // Insert item dengan status TAYANG_JUAL
+    const itemResult = db.prepare(`
+      INSERT INTO items (owner_id, kategori_id, judul, deskripsi, kondisi_pengguna, cara_serah, status, is_b3, harga, usulan_harga, tayang_at, hari_tertunda, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'TAYANG_JUAL', 0, ?, ?, ?, 0, ?, ?)
+    `).run(
+      admin.id,
+      item.kategori_id,
+      item.title,
+      item.deskripsi,
+      item.kondisi,
+      'antar_sendiri',
+      item.harga,
+      item.harga,
+      tayangAt,
+      tayangAt,
+      tayangAt
+    );
+    const itemId = itemResult.lastInsertRowid;
+
+    // Insert photo (foto utama)
+    db.prepare(`
+      INSERT INTO item_photos (item_id, url_foto, urutan, is_utama)
+      VALUES (?, ?, 0, 1)
+    `).run(itemId, item.photo);
+
+    // Insert decision (Admin keputusan TAYANG_JUAL)
+    db.prepare(`
+      INSERT INTO decisions (item_id, admin_id, keputusan, harga, waktu)
+      VALUES (?, ?, 'TAYANG_JUAL', ?, ?)
+    `).run(itemId, admin.id, item.harga, tayangAt);
+
+    // Insert inspection (Petugas inspeksi)
+    const inspeksiWaktu = new Date(Date.now() - (item.daysAgo + 1) * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .substring(0, 19);
+    db.prepare(`
+      INSERT INTO inspections (item_id, petugas_id, kondisi_aktual, rekomendasi, usulan_harga, waktu)
+      VALUES (?, ?, ?, 'jual', ?, ?)
+    `).run(itemId, petugas.id, item.kondisi, item.harga, inspeksiWaktu);
+
+    // Jika service = true, insert service_jobs untuk data nyata
+    if (item.service) {
+      db.prepare(`
+        INSERT INTO service_jobs (item_id, petugas_id, hasil, langkah, waktu)
+        VALUES (?, ?, 'berhasil', ?, ?)
+      `).run(itemId, petugas.id, JSON.stringify(['cek', 'bersihkan', 'test']), inspeksiWaktu);
+    }
+
+    created++;
+  }
+
+  console.log(`[seed] Showcase sample items: ${created} created, ${skipped} skipped (idempotent).`);
+}
+
+// ==========================================
 // MAIN
 // ==========================================
 async function main() {
@@ -369,6 +543,7 @@ async function main() {
   seedFleets();
   seedPartners();
   await seedIotDevices();
+  await seedShowcaseItems();
   console.log('[seed] Semua data awal idempoten selesai diinisialisasi.');
 }
 
