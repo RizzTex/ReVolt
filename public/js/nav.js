@@ -6,6 +6,7 @@
 //    Tampilkan label "Segera hadir" tanpa link untuk menu yang belum ada.
 //  - Admin: Lab (/lab.html) tersedia.
 //  - Jangan buat tautan mati. Hanya halaman yang sudah dibuat yang mendapat link.
+//  - SPEC 10B: Tambah halaman pengguna (dashboard, upload, barang-saya, jemput, pesanan, notifikasi).
 //
 // Struktur menu yang ditampilkan (desktop/mobile):
 //  1) Publik selalu lihat: Beranda, Part, Login, Daftar.
@@ -18,7 +19,7 @@ import { currentUser, currentRole } from './auth.js';
 const AVAILABLE_PAGES = {
   public: [
     { href: '/', label: 'Beranda', id: 'nav-home' },
-    { href: null, label: 'Part', id: 'nav-parts' }, // placeholder (belum ada di 10.0)
+    { href: '/parts.html', label: 'Part', id: 'nav-parts' },
   ],
   // Hanya admin yang punya halaman khusus di 10.0.
   admin: [
@@ -27,7 +28,15 @@ const AVAILABLE_PAGES = {
   // Role lain: menu kosong di 10.0; tampilkan "Segera hadir" sebagai placeholder.
   petugas: [],
   driver: [],
-  pengguna: [],
+  // 10B: halaman pengguna sudah tersedia.
+  pengguna: [
+    { href: '/pengguna/dashboard.html', label: 'Dashboard', id: 'nav-pg-dashboard' },
+    { href: '/pengguna/upload.html', label: 'Unggah Barang', id: 'nav-pg-upload' },
+    { href: '/pengguna/barang-saya.html', label: 'Barang Saya', id: 'nav-pg-barang' },
+    { href: '/pengguna/jemput.html', label: 'Jemput', id: 'nav-pg-jemput' },
+    { href: '/pengguna/pesanan.html', label: 'Pesanan Saya', id: 'nav-pg-pesanan' },
+    { href: '/pengguna/notifikasi.html', label: 'Notifikasi', id: 'nav-pg-notif' },
+  ],
 };
 
 /** Label untuk menu yang belum tersedia. */
@@ -171,12 +180,12 @@ function buildMobileDrawer() {
   const rolePages = isLoggedIn ? (AVAILABLE_PAGES[role] || []) : [];
 
   const publicLinks = AVAILABLE_PAGES.public.map(p => p.href
-    ? `<a href="${p.href}" class="mobile-nav-link block px-4 py-3 text-base font-medium text-gray-700 hover:bg-green-50 hover:text-green-700 border-b border-gray-100">${p.label}</a>`
+    ? `<a href="${p.href}" class="mobile-nav-link block px-4 py-3 text-base font-medium text-gray-700 hover:bg-green-50 hover:text-green-700 border-b border-gray-100" aria-current="${window.location.pathname === p.href ? 'page' : 'false'}">${p.label}</a>`
     : `<span class="block px-4 py-3 text-base text-gray-400 border-b border-gray-100">${p.label} (${COMING_SOON})</span>`
   ).join('');
 
   const roleLinks = rolePages.map(p => p.href
-    ? `<a href="${p.href}" class="mobile-nav-link block px-4 py-3 text-base font-medium text-gray-700 hover:bg-green-50 hover:text-green-700 border-b border-gray-100">${p.label}</a>`
+    ? `<a href="${p.href}" class="mobile-nav-link block px-4 py-3 text-base font-medium text-gray-700 hover:bg-green-50 hover:text-green-700 border-b border-gray-100" aria-current="${window.location.pathname === p.href ? 'page' : 'false'}">${p.label}</a>`
     : `<span class="block px-4 py-3 text-base text-gray-400 border-b border-gray-100">${p.label} (${COMING_SOON})</span>`
   ).join('');
 
@@ -202,6 +211,7 @@ function buildMobileDrawer() {
               <p class="font-medium text-gray-900">${escapeHtml(user.name || user.email)}</p>
               <p class="text-xs text-gray-500">${roleDisplay(role, user.sub_tugas)}</p>
             </div>
+            ${publicLinks}
             ${roleLinks}
             ${rolePlaceholder}
             <div class="pt-2 border-t border-gray-100"></div>

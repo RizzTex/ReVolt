@@ -266,12 +266,106 @@ app.post('/api/admin/barang/:id/keputusan', verifyToken, checkRole(['admin']), a
 // PUT /api/admin/barang/:id/undo
 app.put('/api/admin/barang/:id/undo', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
   try {
-    const item = itemsService.undoAction(req.user.userId, Number(req.params.id));
+    const item = itemsService.undoAction(req.user.userId, Number(req.params.id), true);
     res.json({ message: 'Aksi dibatalkan (undo)', item });
   } catch (e) {
     res.status(e.statusCode || 400).json({ error: e.message });
   }
 }));
+
+// ==========================================
+// TAHAP 10B: ROUTES PENGGUNA
+// ==========================================
+
+// User: buat permintaan jemput untuk barang yang sudah ada
+// POST /api/pengguna/pickups { item_id, titik_node_id }
+app.post('/api/pengguna/pickups', verifyToken, checkRole(['pengguna']), asyncHandler(async (req, res) => {
+  try {
+    const { item_id, titik_node_id } = req.body || {};
+    const itemId = Number(item_id);
+    if (!itemId) return res.status(400).json({ error: 'item_id wajib diisi' });
+    if (!titik_node_id) return res.status(400).json({ error: 'titik_node_id wajib diisi' });
+
+    // Validasi node: tipe rumah
+    const node = db.prepare('SELECT id, tipe FROM nodes WHERE id = ?').get(titik_node_id);
+    if (!node) return res.status(400).json({ error: 'Titik jemput tidak valid' });
+    if (node.tipe !== 'rumah') return res.status(400).json({ error: 'Titik jemput harus node rumah' });
+
+    // Validasi kepemilikan + cara_serah handled in createPickupRequest
+    const pickup = await itemsService.createPickupRequest(req.user.userId, itemId, titik_node_id);
+    res.status(201).json({ message: 'Permintaan jemput dibuat', pickup });
+  } catch (e) {
+    const code = e.message === 'Bukan pemilik barang' || e.message === 'Bukan barang antar jemput' ? 403 : 400;
+    res.status(code).json({ error: e.message });
+  }
+}));
+
+// User: daftar pickup miliknya
+// GET /api/pengguna/pickups
+app.get('/api/pengguna/pickups', verifyToken, checkRole(['pengguna']), (req, res) => {
+  const pickups = itemsService.getUserPickups(req.user.userId);
+
+  // Sertakan posisi antrean dari memory queue (1-indexed)
+  const queueArr = memory.getQueuePickup().toArray();
+  const withQueue = pickups.map(p => {
+    let posisi = null;
+    if (p.status === 'MENUNGGU') {
+      const idx = queueArr.findIndex(q => Number(q.pickup_id) === Number(p.id));
+      if (idx >= 0) posisi = idx + 1;
+    }
+    return { ...p, posisi_antrean: posisi };
+  });
+
+  res.json(withQueue);
+});
+
+// User: batalkan pickup (FR-18: selama belum MENUJU_LOKASI)
+// PUT /api/pengguna/pickups/:id/cancel
+app.put('/api/pengguna/pickups/:id/cancel', verifyToken, checkRole(['pengguna']), asyncHandler(async (req, res) => {
+  try {
+    const result = itemsService.cancelPickup(req.user.userId, Number(req.params.id));
+    res.json(result);
+  } catch (e) {
+    const code = e.message.startsWith('Bukan pemilik') ? 403 : 400;
+    res.status(code).json({ error: e.message });
+  }
+}));
+
+// User: undo aksi terakhir pada barang miliknya
+// PUT /api/pengguna/barang/:id/undo
+app.put('/api/pengguna/barang/:id/undo', verifyToken, checkRole(['pengguna']), asyncHandler(async (req, res) => {
+  try {
+    const item = itemsService.undoAction(req.user.userId, Number(req.params.id), false);
+    res.json({ message: 'Aksi dibatalkan (undo)', item });
+  } catch (e) {
+    const code = e.message === 'Bukan pemilik barang' ? 403 : (e.statusCode || 400);
+    res.status(code).json({ error: e.message });
+  }
+}));
+
+// User: notifikasi
+// GET /api/pengguna/notifikasi
+app.get('/api/pengguna/notifikasi', verifyToken, checkRole(['pengguna']), (req, res) => {
+  res.json(itemsService.getUserNotifications(req.user.userId));
+});
+
+// User: dashboard pribadi
+// GET /api/pengguna/dashboard
+app.get('/api/pengguna/dashboard', verifyToken, checkRole(['pengguna']), (req, res) => {
+  res.json(itemsService.getUserDashboard(req.user.userId));
+});
+
+// Public: kategori tree (flat) untuk form upload
+// GET /api/public/kategori
+app.get('/api/public/kategori', (req, res) => {
+  res.json(ItemsService.getKategoriTree(db));
+});
+
+// Public: node rumah untuk pilihan titik jemput
+// GET /api/public/nodes
+app.get('/api/public/nodes', (req, res) => {
+  res.json(ItemsService.getRumahNodes(db));
+});
 
 // ==========================================
 // PICKUP ROUTES
@@ -355,6 +449,27 @@ app.get('/api/showcase/:id', (req, res) => {
 
 // --- ORDERS (FR-27/28/29/31) ---
 app.post('/api/orders', verifyToken, checkRole(['pengguna']), asyncHandler(async (req, res) => {
+  // B3 check for part orders (SPEC 6.6) — must return 409
+  if (req.body.jenis === 'part' && req.body.component_id) {
+    const comp = salesService.db.prepare(`
+      SELECT c.*, i.is_b3 AS item_is_b3, i.kategori_id
+      FROM components c
+      JOIN items i ON c.item_id = i.id
+      WHERE c.id = ?
+    `).get(req.body.component_id);
+    if (!comp) return res.status(404).json({ error: 'Part tidak ditemukan' });
+    if (comp.status !== 'TAYANG_PART') return res.status(409).json({ error: 'Part tidak sedang dijual' });
+    if (comp.item_is_b3 === 1) return res.status(409).json({ error: 'Part B3 tidak dapat dipesan' });
+    // Walk ancestor chain di DB (bukan memory tree — tree bisa basi setelah insert baru).
+    let katId = comp.kategori_id;
+    while (katId != null) {
+      const k = salesService.db.prepare('SELECT is_b3, parent_id FROM trees_kategori WHERE id = ?').get(katId);
+      if (!k) break;
+      if (k.is_b3 === 1) return res.status(409).json({ error: 'Part B3 tidak dapat dipesan' });
+      katId = k.parent_id;
+    }
+  }
+
   try {
     const order = salesService.createOrder(req.user.userId, req.body);
     res.status(201).json({ message: 'Pesanan dibuat', order });
@@ -536,17 +651,17 @@ app.delete('/api/components/:id', verifyToken, checkRole(['admin']), asyncHandle
 }));
 
 // GET /api/parts - List parts for sale (TAYANG_PART status)
-// Role: public (no auth) - but let's require at least viewer role
-app.get('/api/parts', verifyToken, checkRole(['pengguna', 'petugas', 'admin', 'driver']), asyncHandler(async (req, res) => {
+// Role: public (no auth)
+app.get('/api/parts', asyncHandler(async (req, res) => {
   const parts = serviceService.getParts(req.query);
   return res.json(parts);
 }));
 
 // GET /api/parts/:id - Detail part
 // Role: public
-app.get('/api/parts/:id', verifyToken, checkRole(['pengguna', 'petugas', 'admin', 'driver']), asyncHandler(async (req, res) => {
+app.get('/api/parts/:id', asyncHandler(async (req, res) => {
   const part = serviceService.getPartDetail(Number(req.params.id));
-  if (!part) return res.status(404).json({ error: 'Part not found' });
+  if (!part) return res.status(404).json({ error: 'Part tidak ditemukan atau tidak tayang' });
   return res.json(part);
 }));
 

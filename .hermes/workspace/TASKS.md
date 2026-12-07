@@ -56,4 +56,42 @@ Branch: `tahap-10-0`
 - Tidak commit/push.
 
 ### Status
-IN PROGRESS — fondasi frontend, API.md, dan audit berjalan paralel.
+SELESAI — 10.0 ditutup; fondasi frontend, API.md, login 4 role, dan `/` tanpa redirect sudah diverifikasi.
+
+## Sub-tahap 10A — Halaman publik marketplace
+Branch: `tahap-10-0`
+
+### DoD
+- [x] Beranda `/`: data seed 7 barang, pencarian, kategori, filter kondisi/harga, urut terbaru/harga.
+- [x] Detail `/detail.html?id=`: galeri, harga, deskripsi, hasil cek, sisa hari, Beli tanpa login → `/login.html?next=...`.
+- [x] Part `/parts.html`: 3 komponen publik, pencarian dan filter harga.
+- [x] Loading/kosong/error jelas; tanpa `undefined`/`null`/`[object Object]`/`NaN`; tanpa JS error.
+- [x] Responsif 390 px dan desktop; screenshot `.scratch/10a-{index,detail,parts}-{390,1280}.png`.
+- [x] `npm test`: 466 tests, 466 pass, 0 fail, 0 cancelled.
+- [x] QA part PASS; verifikasi 10A orkestrator + QA.
+
+### Status
+SELESAI — DoD 10A terpenuhi. Belum commit/push.
+
+## Sub-tahap 10B — Halaman Pengguna
+Branch: `tahap-10-0`
+
+### Rencana
+- [x] coup: riset endpoint/gaps 10B.
+- [ ] jax: endpoint pengguna (pickups, cancel, undo, notifikasi, dashboard, kategori/nodes) + halaman `public/pengguna/` + nav + test.
+- [ ] luna: QA independen DoD, auth/ownership, browser, mobile, bukti mentah.
+- [ ] andy: `npm test`, PROGRESS.md, laporan SPEC §13 lalu berhenti.
+
+### DoD
+- Upload dari browser sampai tampil di Barang saya dengan timeline.
+- Peringatan B3 muncul untuk kategori B3.
+- Undo bekerja.
+- Halaman bebas `undefined`/`null`/`[object Object]`/`NaN`; responsif 390 px.
+- `npm test` fail 0/cancelled 0.
+
+### Batas keras
+- Tanpa dependensi baru, framework, 3D, atau endpoint di luar kebutuhan 10B.
+- Tidak commit/push.
+
+### Status
+IN PROGRESS — implementasi JAX.

@@ -1,96 +1,120 @@
-# QA_FEEDBACK.md — QA ROUND 1: Halaman Detail Barang Publik
+# QA_FEEDBACK.md — QA ROUND 2: Sub-tahap 10A Halaman Part Publik
 
 **Tanggal**: 2026-12-07
 **Agent**: luna (QA / Security Auditor)
-**Branch**: tahap-10-0
-**Scope**: `public/detail.html`, `GET /api/showcase/:id`, B3/status rejection, test suite
+**Branch**: `tahap-10-0`
+**Scope**: `public/parts.html`, `public/js/nav.js`, `src/server.js`, `src/services/service.js`, `src/services/sales.js`, `test/tahap10a-parts.test.js`
 
-## STATUS: PASS (dengan temuan non-blocking)
+## STATUS: PASS
 
-Semua requirement fungsional terpenuhi dan diverifikasi dengan eksekusi nyata. Tidak ada kegagalan test, tidak ada celah keamanan kritis. Tiga cacat kecil di bawah harus diperbaiki di round berikutnya, bukan alasan menolak tahap.
+Dua blocker ronde 1 sudah diperbaiki dan diverifikasi ulang dengan eksekusi nyata:
+
+1. **B3 part tidak bisa dipesan** — `POST /api/orders {jenis:'part'}` kini 409 untuk item-B3, kategori-B3, dan ancestor-B3; tidak ada order row dibuat. Dicek pada salinan DB (bukan `revolt.sqlite` yang berjalan).
+2. **Nav mobile saat login** — drawer 390px kini menampilkan Beranda + Part + link role; logged-out tetap Beranda/Part/Login/Daftar; desktop Part `aria-current="page"`.
+
+`npm test`: **466 pass, 0 fail, 0 cancelled, 0 skipped**. Tidak ada kode diubah oleh QA.
 
 ---
 
-## 1. Test Suite
+## 1. Hasil `npm test` (nyata)
 
 ```
-$ npm test
-ℹ tests 454
-ℹ suites 80
-ℹ pass 454
+ℹ tests 466
+ℹ suites 81
+ℹ pass 466
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-exit 0
+ℹ duration_ms 32977.051105
 ```
 
-Test detail di `test/tahap10a-seed.test.js` (14 pass) — 3.1 valid 200, 3.2 B3 404, 3.3 random 404, 3.4 DIPESAN 404, 3.5 SIAP_DONASI 404.
-
-**Catatan**: 3.4 dan 3.5 mencetak `[test] Skip 3.4: tidak ada item DIPESAN di seed` lalu `return` — assertion 404 tidak pernah dieksekusi. Test terlihat hijau tanpa benar-benar menguji. Perbaiki dengan INSERT fixture sementara seperti pola 3.2.
-
-## 2. Bukti curl mentah (server port 3000, sudah berjalan)
+Test baru `test/tahap10a-parts.test.js` dijalankan terpisah: 12/12 pass, 0 skipped, durasi ~2.7 s. Kasus 8.1/8.2/8.3 benar-benar memanggil endpoint dan menghitung `orders` sebelum/sesudah:
 
 ```
-=== valid /api/showcase/42
-{"id":42,...,"judul":"Laptop Gaming ASUS ROG","status":"TAYANG_JUAL","is_b3":0,"harga":7500000,
- "kategori_nama":"Laptop","photos":[{"url_foto":"/img/demo/laptop.svg","is_utama":1}],
- "inspection":{...},"service_jobs":[],"sisa_hari":12}
-HTTP 200
-
-=== B3 kategori /api/showcase/64   (is_b3=0, kategori_id=15 "Baterai & Power Bank")
-{"error":"Barang tidak ditemukan atau tidak tayang"}   HTTP 404
-
-=== B3 flag /api/showcase/65       (is_b3=1, kategori non-B3)
-{"error":"Barang tidak ditemukan atau tidak tayang"}   HTTP 404
-
-=== non-TAYANG_JUAL /api/showcase/1 (status MENUNGGU_JEMPUT)
-{"error":"Barang tidak ditemukan atau tidak tayang"}   HTTP 404
-
-=== random /api/showcase/999999999
-{"error":"Barang tidak ditemukan atau tidak tayang"}   HTTP 404
-
-=== non-numeric /api/showcase/abc
-{"error":"Barang tidak ditemukan atau tidak tayang"}   HTTP 404
+✔ 8.1 Part B3 via item.is_b3=1: pesanan ditolak 409, tidak ada order row
+✔ 8.2 Part B3 via kategori is_b3=1: pesanan ditolak 409, tidak ada order row
+✔ 8.3 Part B3 via ancestor kategori B3: pesanan ditolak 409, tidak ada order row
+✔ 8.4 Part non-B3 tetap bisa dipesan (sanity)
 ```
 
-Fixture 64/65 dihapus setelah uji; DB kembali 7 TAYANG_JUAL, 54 MENUNGGU_JEMPUT. `/api/showcase` = 7 item, tanpa id 64/65.
+Tidak ada `skip`/`todo`/`cancelled`.
 
-Jalur B3 di service terbukti dua arah: flag item (`item.is_b3===1`) dan flag kategori (`trees_kategori.is_b3===1`) — keduanya 404 walau status TAYANG_JUAL.
+## 2. Bukti B3 order rejection (DB salinan, terisolasi)
 
-## 3. Verifikasi UI (browser, id=42)
+Skenario: `sqlite3 revolt.sqlite ".backup ..."`, lalu fixture item-B3 / kategori 13 (B3) / kategori anak 77777 dari 13 (`is_b3=0`), semua komponen `TAYANG_PART`; login `pengguna1`, POST tiap komponen. Server dijalankan pada port 3101 dengan `DB_PATH` salinan.
 
-| State | Hasil |
+```json
+{
+  "before": 0,
+  "results": {
+    "itemB3":     {"status": 409, "body": {"error": "Part B3 tidak dapat dipesan"}},
+    "katB3":      {"status": 409, "body": {"error": "Part B3 tidak dapat dipesan"}},
+    "ancestorB3": {"status": 409, "body": {"error": "Part B3 tidak dapat dipesan"}},
+    "legacyComp4":{"status": 409, "body": {"error": "Part B3 tidak dapat dipesan"}},
+    "normal":     {"status": 201, "body": {"order": {"jenis": "part", "component_id": 8}}}
+  },
+  "orderCountAfter": 1,
+  "orderRows": [{"jenis": "part", "component_id": 8}]
+}
+```
+
+Hanya part non-B3 yang menghasilkan order row. Salinan DB dihapus setelah uji; `revolt.sqlite` yang berjalan tetap `SELECT COUNT(*) FROM orders` = **0** (tidak ada order tertinggal).
+
+Server-side: cek B3 ada di route (`src/server.js:357-377`, walk ancestor via DB) dan di service (`src/services/sales.js:292-315`). Cek route menutup jalur HTTP yang dipakai; `createOrder` hanya dipanggil dari route itu (`grep createOrder src/`).
+
+## 3. Bukti API & halaman publik (port 3000)
+
+```
+GET /api/parts          -> 200  ids [3,2,1]  (id 4 B3 absen; tiap row is_b3=0)
+GET /api/parts/4        -> 404  {"error":"Part tidak ditemukan atau tidak tayang"}
+GET /api/parts/99999    -> 404  {"error":"Part tidak ditemukan atau tidak tayang"}
+GET /parts.html         -> 200
+```
+
+## 4. Nav (browser nyata, 390px & 1280px)
+
+```
+desktop logged-out : href=/parts.html aria-current=page visible=true
+mobile logged-out  : Beranda:/  Part:/parts.html  Login:/login.html  Daftar:/register.html   (drawer visible)
+mobile logged-in   : Beranda:/  Part:/parts.html  Lab Struktur Data:/lab.html              (admin; drawer visible)
+mobile logged-in   : Beranda:/  Part:/parts.html  Dashboard Pengguna (Segera hadir)         (pengguna)
+desktop logged-in  : nav-parts aria-current=page visible=true
+```
+
+`aria-current` kini juga ada di drawer mobile (`Part` = `page` saat di `/parts.html`). Minor: link Login/Daftar di drawer tidak ber-`aria-current` — bukan halaman aktif, non-blocking.
+
+## 5. UI parts.html (browser nyata)
+
+| Cek | Hasil |
 |---|---|
-| Judul/harga/kondisi | "Laptop Gaming ASUS ROG" / "Rp 7.500.000" / badge "Berfungsi baik" |
-| Kategori | "Kategori: Laptop" |
-| Sisa hari | badge "Sisa 12 hari" (tayang 2026-12-04, LISTING_DAYS 15 → 12) |
-| Deskripsi | tampil penuh |
-| Foto | `/img/demo/laptop.svg` tampil, thumbnail 1, border hijau |
-| Hasil service | badge "Hasil service" muncul untuk item dengan `service_jobs.hasil='berhasil'` (fixture id=68) |
-| Foto rusak | `naturalWidth=0` → placeholder "Belum ada foto" tampil, thumbnail disembunyikan (fixture id=69) |
-| Tanpa foto | placeholder tampil, `img.src` kosong (fixture id=66) |
-| Belum login | "Login untuk beli" → `/login.html?next=%2Fdetail.html%3Fid%3D42` |
-| Login role `pengguna` | tombol `disabled` "Segera hadir" |
-| Login role `admin` | teks "Hanya pengguna yang dapat membeli", tanpa aksi |
-| id=1 / id=999999999 | kartu "Barang tidak ditemukan" + pesan server, konten disembunyikan |
-| id=abc / tanpa id | kartu "Barang tidak ditemukan" + "ID barang tidak valid." |
-| `undefined`/`null`/`[object Object]`/`NaN` di body | tidak ada di semua state |
-| Mobile 390px | `scrollWidth=390`, tanpa overflow horizontal, sticky CTA tidak menutupi baris terakhir saat scroll maksimum (baris bawah 579.9 < buy top 616.9) |
+| Normal | 3 kartu, ringkasan "Menampilkan 3 komponen."; kartu: "LCD Panel 14 inci Demo / Dari: Demo Laptop Bongkar / Rp 420.000 / Layak pakai / 0.30 kg" |
+| Loading | `#state-loading` tampil, teks "Memuat daftar komponen…", grid tersembunyi; setelah data masuk grid tampil 3 kartu |
+| Empty | `#state-empty` tampil, "Belum ada komponen yang cocok" + "Belum ada komponen yang dijual saat ini. Silakan kembali lagi nanti." |
+| Error | `#state-error` tampil, "Gagal memuat komponen" + "Layanan sedang sibuk" + tombol "Coba lagi" (semua Indonesia) |
+| Retry | klik "Coba lagi" → 3 kartu tampil, error hilang |
+| Teks rusak | `undefined` / `null` / `[object Object]` / `NaN` tidak ada di body pada semua state |
+| JS error | `window.__errs` kosong (error + unhandledrejection) di semua state |
+| Overflow 390 | `scrollWidth=390`, `innerWidth=390` (normal/loading/empty/error) |
+| Overflow 1280 | `scrollWidth=1280`, grid 4 kolom 268px |
 
-XSS: fixture judul `<img src=x onerror=window.__xss=1>` dan deskripsi `<script>window.__xss2=1</script>` dirender sebagai teks; `#detail-title img` / `#detail-description script` = 0 node; `window.__xss` dan `window.__xss2` tetap undefined.
+## 6. Cakupan diff
 
-## 4. Temuan non-blocking (wajib diperbaiki round berikut)
+```
+M public/js/nav.js
+M src/server.js
+M src/services/sales.js
+M src/services/service.js
+?? public/parts.html
+?? test/tahap10a-parts.test.js
+```
 
-1. **`public/detail.html:299` double-escape judul tab.** `document.title = escapeHtml(titleEl.textContent) + ' — ReVolt'` menghasilkan tab "Set Kabel &amp; Charger Lengkap — ReVolt". `textContent` sudah aman; pakai `titleEl.textContent` langsung.
-2. **`public/detail.html:184` double-escape `alt`.** `mainImg.alt = escapeHtml(...)` membuat screen reader membaca entitas (`&amp;`). Set `alt` sebagai teks biasa.
-3. **`public/detail.html:330-333` race fallback foto.** Listener `error` dipasang setelah `setMainPhoto()` menetapkan `src`. Untuk gambar 404 dari cache, event bisa selesai sebelum listener terpasang. Pasang listener sekali di awal (sebelum `src`), dan re-arm setiap `setMainPhoto()`.
+Sesuai scope sub-tugas. Tidak ada dependensi baru, tidak ada halaman lain disentuh, tidak ada test lama dilemahkan/dihapus. Artefak QA (`.scratch/qa2-b3-isolated.mjs`) dihapus setelah uji.
 
-## 5. Temuan di luar scope round ini (pre-existing, belum di-commit)
+## 7. Temuan non-blocking
 
-- `db/seed.js` (mtime 02:35, bukan perubahan round ini) menambahkan blok yang **menghapus permanen** semua item berkategori B3 beserta `decisions`/`inspections`/`service_jobs`/`item_photos` setiap `npm run seed`. Seed idempoten seharusnya hanya melewati pembuatan, bukan menghapus data. Jalankan di DB berisi data nyata = kehilangan data. Harus dihapus atau digerbangi flag eksplisit.
-- `public/index.html` (mtime 02:22) menambah filter nama kategori via regex `/baterai|power bank|tv tabung|\bcrt\b/i`. Redundan — server sudah memfilter item B3 — dan rapuh terhadap nama kategori. Di luar scope "hanya detail.html".
+1. `test/tahap10a-parts.test.js:271-283` — kasus **8.4 "Part non-B3 tetap bisa dipesan"** hanya mengecek jumlah order sebelum/sesudah dan **tidak pernah POST order**. Judul menyesatkan; ganti dengan POST nyata + assert 201 (seperti bukti manual di atas) atau hapus.
+2. Cek B3 terduplikasi di `src/server.js` dan `src/services/sales.js`; `sales.js` memakai memory tree (bisa basi untuk kategori baru) sedangkan route memakai walk DB. Aman saat ini karena route selalu dijalankan lebih dulu, tapi rawan drift — satukan ke satu helper DB-walk bila disederhanakan.
+3. `_isB3()` di `service.js` memeriksa kategori awal dua kali (query langsung + loop ancestor); redundan, bukan bug.
 
-## 6. Kesimpulan
-
-Requirement round 1 terpenuhi: route `/detail.html?id=N`, foto + fallback, judul/harga/kondisi, badge "Hasil service" bila ada service berhasil, "Sisa N hari", kategori, deskripsi, kembali ke beranda, pesan ramah untuk B3/status lain/id tak dikenal, aturan beli sesuai role, tanpa implementasi order. `npm test` 454/454 hijau. **PASS**, dengan 3 perbaikan kecil pada `detail.html` dan 1 perbaikan kualitas test (3.4/3.5 skip senyap). Item bagian 5 harus diputuskan manusia sebelum `npm run seed` dijalankan pada DB non-test.
+**STATUS: PASS** — kedua blocker ronde 1 tertutup, Definition of Done sub-tugas terpenuhi. Non-blocking di atas boleh masuk backlog, tidak menghalangi close.

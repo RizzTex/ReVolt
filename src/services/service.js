@@ -2,7 +2,27 @@
 
 import { Stack } from '../structures/stack.js';
 import { SinglyLinkedList } from '../structures/singly-linked-list.js';
-import { adaB3Leluhur } from '../structures/recursion.js';
+
+/**
+ * Cek B3: item.is_b3, kategori.is_b3, atau leluhur kategori B3.
+ * Walk ancestor chain di DB (bukan memory tree — tree bisa basi setelah insert baru).
+ * @param {object} row - Row join (is_b3, kategori_id)
+ * @param {Database} db
+ */
+function _isB3(row, db) {
+  if (row.is_b3 === 1) return true;
+  const kat = db.prepare('SELECT is_b3 FROM trees_kategori WHERE id = ?').get(row.kategori_id);
+  if (kat?.is_b3 === 1) return true;
+  // Walk ancestor chain di DB
+  let katId = row.kategori_id;
+  while (katId != null) {
+    const k = db.prepare('SELECT is_b3, parent_id FROM trees_kategori WHERE id = ?').get(katId);
+    if (!k) break;
+    if (k.is_b3 === 1) return true;
+    katId = k.parent_id;
+  }
+  return false;
+}
 
 export class ServiceService {
   constructor(db, memory) {
@@ -23,9 +43,7 @@ export class ServiceService {
     }
 
     // SPEC 6.6: B3 tidak boleh diservice, termasuk kategori turunan B3
-    const kategori = this.db.prepare('SELECT is_b3 FROM trees_kategori WHERE id = ?').get(item.kategori_id);
-    const treeNode = this.memory.getTreeKategori().search(item.kategori_id);
-    if (item.is_b3 === 1 || kategori?.is_b3 === 1 || adaB3Leluhur(treeNode)) {
+    if (_isB3(item, this.db)) {
       const error = new Error('Barang B3 tidak dapat diservice');
       error.statusCode = 409;
       throw error;
@@ -418,7 +436,7 @@ export class ServiceService {
   // ==========================================
   getParts(filters = {}) {
     let sql = `
-      SELECT c.*, i.judul AS item_judul, i.owner_id
+      SELECT c.*, i.judul AS item_judul, i.owner_id, i.kategori_id, i.is_b3
       FROM components c
       JOIN items i ON c.item_id = i.id
       WHERE c.status = 'TAYANG_PART'
@@ -440,16 +458,24 @@ export class ServiceService {
     }
 
     sql += ' ORDER BY c.id DESC';
-    return this.db.prepare(sql).all(...params);
+    const rows = this.db.prepare(sql).all(...params);
+
+    // Filter B3 di server: exclude items where item.is_b3=1 OR kategori.is_b3=1 OR ancestor is B3
+    return rows.filter(r => !_isB3(r, this.db));
   }
 
   getPartDetail(componentId) {
     const comp = this.db.prepare(`
-      SELECT c.*, i.judul AS item_judul, i.owner_id
+      SELECT c.*, i.judul AS item_judul, i.owner_id, i.kategori_id, i.is_b3
       FROM components c
       JOIN items i ON c.item_id = i.id
       WHERE c.id = ? AND c.status = 'TAYANG_PART'
     `).get(componentId);
+    if (!comp) return null;
+
+    // B3 check: return null (-> 404) for B3 items
+    if (_isB3(comp, this.db)) return null;
+
     return comp;
   }
 

@@ -10,6 +10,7 @@ export class SalesService {
   constructor(db, memory) {
     this.db = db;
     this.memory = memory;
+    this.adaB3Leluhur = adaB3Leluhur;
   }
 
   // ==========================================
@@ -288,9 +289,28 @@ export class SalesService {
       if (item.is_b3) throw new Error('Barang B3 tidak dapat dipesan');
     } else {
       if (!component_id) throw new Error('component_id wajib untuk pesanan part');
-      const comp = this.db.prepare('SELECT * FROM components WHERE id = ?').get(component_id);
+      const comp = this.db.prepare(`
+        SELECT c.*, i.is_b3 AS item_is_b3, i.kategori_id
+        FROM components c
+        JOIN items i ON c.item_id = i.id
+        WHERE c.id = ?
+      `).get(component_id);
       if (!comp) throw new Error('Part tidak ditemukan');
       if (comp.status !== 'TAYANG_PART') throw new Error('Part tidak sedang dijual');
+
+      // B3 check (SPEC 6.6): reject if item.is_b3=1 OR kategori.is_b3=1 OR ancestor kategori B3
+      if (comp.item_is_b3 === 1) {
+        throw new Error('Part B3 tidak dapat dipesan');
+      }
+      const kat = this.db.prepare('SELECT is_b3 FROM trees_kategori WHERE id = ?').get(comp.kategori_id);
+      if (kat?.is_b3 === 1) {
+        throw new Error('Part B3 tidak dapat dipesan');
+      }
+      const tree = this.memory.getTreeKategori();
+      const node = tree.search(comp.kategori_id);
+      if (node && adaB3Leluhur(node)) {
+        throw new Error('Part B3 tidak dapat dipesan');
+      }
     }
 
     const key = jenis === 'item' ? `item:${item_id}` : `part:${component_id}`;

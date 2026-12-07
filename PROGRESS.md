@@ -17,7 +17,7 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 | 9 | Pengujian menyeluruh, laporan | Semua kriteria PRD bagian 15 diperiksa satu per satu; daftar hasil dilampirkan | belum mulai |
 | 10.S | Pemulihan kepatuhan struktur data: Tree/Graph tanpa Array/Map/Set sebagai penyimpanan inti; Dijkstra disatukan | `npm test` hijau fail 0/cancelled 0; grep pola terlarang kosong; test policy + kasus tepi; QA PASS | selesai (QA PASS) |
 | 10.0 | Prasyarat dan fondasi frontend (API.md, login, nav, beranda) | `npm test` hijau, `Docs/API.md` lengkap, login 4 role aktif, `/` bebas redirect, UI responsif | selesai |
-| 10A | Halaman publik marketplace (beranda, detail, parts) | Tiga halaman dengan data seed, filter/cari jalan, tombol Beli arahkan ke login | dikerjakan |
+| 10A | Halaman publik marketplace (beranda, detail, parts) | Tiga halaman dengan data seed, filter/cari jalan, tombol Beli arahkan ke login | selesai |
 
 ## Catatan tahap 0
 
@@ -63,6 +63,7 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 ## Hal yang menggantung
 
 - Tenggat dan jadwal demo: belum ditentukan.
+- Tombol Beli untuk pengguna yang sudah login masih "Segera hadir" (dibangun di 10B).
 
 ## Catatan tahap 2
 
@@ -132,6 +133,33 @@ Keputusan yang diambil:
 Hal yang menggantung:
 - Faktor CO₂ belum bersumber. SPEC bagian 12 mewajibkan bertanya sebelum mengubah angka dummy menjadi angka nyata → **butuh keputusan manusia + riset** (Researcher).
 - Status `SELESAI` dihitung sebagai bagian program penjualan; belum ada penanda eksplisit asal program pada `items.status`.
+
+## Catatan tahap 10A
+
+Status: **selesai**. `npm test`: tests 466, suites 81, pass 466, fail 0, cancelled 0, skipped 0.
+
+Tiga halaman publik:
+- `public/index.html` — 7 barang seed, pencarian, ikon kategori dari data tayang, filter kategori/kondisi/harga, urut terbaru/harga, kartu foto/harga/kondisi/label "Hasil service"/"Sisa N hari", tautan ke detail.
+- `public/detail.html` — galeri foto + thumbnail, harga, deskripsi, hasil pengecekan, sisa hari, tombol "Login untuk beli" dengan `next`; role non-pengguna tidak dapat membeli.
+- `public/parts.html` — 3 komponen `TAYANG_PART` publik, pencarian dan filter harga, part B3 disaring server.
+
+Perbaikan ronde ini:
+- `public/detail.html`: judul tab, `alt`, dan kategori tidak lagi double-escape; listener `error` foto dipasang sebelum `src` (fallback cached 404).
+- `public/js/nav.js`: Part aktif di desktop/mobile; drawer mobile memuat Beranda + Part + link role.
+- `src/server.js`: `/api/parts` dan `/api/parts/:id` publik; pesan 404 Bahasa Indonesia; cek B3 untuk order part (409).
+- `src/services/service.js`: `getParts`/`getPartDetail` memfilter B3 (item, kategori, leluhur) di server.
+- `src/services/sales.js`: `createOrder` menolak part B3.
+- `test/tahap10a-parts.test.js`: 12 test, termasuk 409 B3 dan order non-B3 nyata (201).
+
+Bukti:
+- `npm test` mentah: pass 466, fail 0, cancelled 0.
+- Browser nyata (Chrome/CDP): beranda pencarian "laptop"/"iPhone", kategori Laptop/Monitor, kondisi rusak ringan, harga min 5 jt, urutan harga ascending; hasil berubah benar, opsi kategori tetap lengkap.
+- Detail id 48/42: judul/harga/kategori/deskripsi tampil; tab title benar; Beli tanpa login → `/login.html?next=%2Fdetail.html%3Fid%3D48`; tanpa teks rusak.
+- Parts: 3 kartu, pencarian "RAM" → 1, filter harga → 1, mobile 390 tanpa overflow.
+- Screenshot: `.scratch/10a-index-1280.png`, `10a-index-390.png`, `10a-detail-1280.png`, `10a-detail-390.png`, `10a-parts-1280.png`, `10a-parts-390.png`.
+
+Temuan non-blocking:
+- Cek B3 terduplikasi di route/service; `_isB3` cek kategori awal dua kali.
 
 ## Catatan tahap 9
 
