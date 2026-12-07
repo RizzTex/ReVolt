@@ -374,7 +374,8 @@ async function seedShowcaseItems() {
   }
 
   // Kategori level 2 IDs dari trees_kategori
-  // 6: Laptop, 7: PC Desktop, 8: Monitor, 10: Smartphone, 11: Tablet, 12: TV Layar Datar, 14: Kabel & Charger, 15: Baterai & Power Bank
+  // 6: Laptop, 7: PC Desktop, 8: Monitor, 10: Smartphone, 11: Tablet, 12: TV Layar Datar, 14: Kabel & Charger
+  // B3 (TV Tabung/CRT dan Baterai & Power Bank) tidak boleh dijual, jadi tidak di-seed (PRD FR-42).
   const showcaseItems = [
     {
       title: 'Laptop Gaming ASUS ROG',
@@ -446,22 +447,27 @@ async function seedShowcaseItems() {
       service: false,
       daysAgo: 1,
     },
-    {
-      title: 'Power Bank 20000mAh Fast Charge',
-      deskripsi: 'Power bank kapasitas besar, support PD 30W, dua port USB-C. Baterai masih kuat.',
-      kategori_id: 15,
-      kondisi: 'rusak_ringan',
-      harga: 280000,
-      photo: '/img/demo/baterai.svg',
-      service: false,
-      daysAgo: 7,
-    },
   ];
 
   let created = 0;
   let skipped = 0;
 
+  // Seed hanya kategori yang punya barang tayang yang boleh dijual.
+  // B3 (mis. TV Tabung/CRT, Baterai & Power Bank) tidak pernah di-seed/ditampilkan.
+  const b3Rows = db.prepare('SELECT id, parent_id FROM trees_kategori WHERE is_b3 = 1').all();
+  const b3Ids = new Set(b3Rows.map(r => r.id));
+
+  const kategoriLaris = new Set();
   for (const item of showcaseItems) {
+    const kategori = db.prepare('SELECT id, parent_id, is_b3 FROM trees_kategori WHERE id = ?').get(item.kategori_id);
+    if (!kategori || kategori.is_b3 === 1 || b3Ids.has(kategori.id) || b3Ids.has(kategori.parent_id)) {
+      console.log(`[seed] Lewati item B3: ${item.title}`);
+      continue;
+    }
+    kategoriLaris.add(item);
+  }
+
+  for (const item of kategoriLaris) {
     // Idempotensi: cek apakah item dengan judul ini sudah ada
     const existing = db.prepare('SELECT id FROM items WHERE judul = ?').get(item.title);
     if (existing) {
@@ -525,6 +531,20 @@ async function seedShowcaseItems() {
     }
 
     created++;
+  }
+
+  // Hapus semua item showcase lama B3 yang pernah tersimpan agar katalog bersih.
+  const b3Items = db.prepare(`
+    SELECT i.id FROM items i
+    JOIN trees_kategori k ON i.kategori_id = k.id
+    WHERE k.is_b3 = 1
+  `).all();
+  for (const { id } of b3Items) {
+    db.prepare('DELETE FROM decisions WHERE item_id = ?').run(id);
+    db.prepare('DELETE FROM inspections WHERE item_id = ?').run(id);
+    db.prepare('DELETE FROM service_jobs WHERE item_id = ?').run(id);
+    db.prepare('DELETE FROM item_photos WHERE item_id = ?').run(id);
+    db.prepare('DELETE FROM items WHERE id = ?').run(id);
   }
 
   console.log(`[seed] Showcase sample items: ${created} created, ${skipped} skipped (idempotent).`);

@@ -184,8 +184,12 @@
     function kategoriDariItems(items) {
       const map = new Map();
       for (const item of items) {
+        if (item.is_b3 === 1 || item.is_b3 === true) continue;
         if (item.kategori_id != null && typeof item.kategori_nama === 'string' && item.kategori_nama.trim()) {
-          map.set(String(item.kategori_id), item.kategori_nama.trim());
+          // Kategori B3 tidak boleh muncul sebagai filter katalog.
+          const nama = item.kategori_nama.trim();
+          if (/baterai|power bank|tv tabung|\bcrt\b/i.test(nama)) continue;
+          map.set(String(item.kategori_id), nama);
         }
       }
       return [...map.entries()].map(([id, nama]) => ({ id, nama })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));

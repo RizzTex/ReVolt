@@ -117,7 +117,7 @@ function buildLoggedInNav(user, role) {
       </button>
 
       <!-- Dropdown user (desktop) -->
-      <div class="hidden md:relative" id="user-menu">
+      <div class="hidden md:block" id="user-menu">
         <button id="user-menu-btn" type="button" class="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-50 hover:bg-green-50 transition-colors" aria-haspopup="true" aria-expanded="false" aria-controls="user-dropdown">
           <span class="avatar w-8 h-8 rounded-full bg-green-100 text-green-700 flex items-center justify-center text-sm font-medium">${avatarInitial}</span>
           <span class="text-sm font-medium text-gray-900">${escapeHtml(userLabel)}</span>

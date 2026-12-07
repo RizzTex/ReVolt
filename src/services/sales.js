@@ -1,6 +1,7 @@
 // src/services/sales.js — Tahap 5: Penjualan, Pesanan (Queue), Aturan 15 Hari, Donasi
 
 import { Queue } from '../structures/queue.js';
+import { adaB3Leluhur } from '../structures/recursion.js';
 
 const ORDER_EXPIRY_MS = 2 * 24 * 60 * 60 * 1000;   // 2 hari
 const LISTING_DAYS = 15;                            // aturan 15 hari
@@ -210,7 +211,20 @@ export class SalesService {
     else sql += ' ORDER BY i.tayang_at DESC';
 
     const rows = this.db.prepare(sql).all(...params);
-    return rows.map(r => ({ ...r, sisa_hari: this._sisaHari(r) }));
+    // SPEC bagian 6: B3 (kategori B3 dan turunannya) tidak boleh tampil/dijual.
+    // Filter di server memakai is_b3 pada item, flag kategori, dan pohon kategori.
+    const kategoriTree = this.memory.getTreeKategori();
+    return rows
+      .filter(r => !this._kategoriB3(r, kategoriTree))
+      .map(r => ({ ...r, sisa_hari: this._sisaHari(r) }));
+  }
+
+  _kategoriB3(item, kategoriTree) {
+    if (item.is_b3 === 1) return true;
+    const kategori = this.db.prepare('SELECT is_b3 FROM trees_kategori WHERE id = ?').get(item.kategori_id);
+    if (kategori?.is_b3 === 1) return true;
+    const node = kategoriTree.search(item.kategori_id);
+    return node ? adaB3Leluhur(node) : false;
   }
 
   getShowcaseDetail(itemId) {
@@ -218,9 +232,13 @@ export class SalesService {
       SELECT i.*, k.name AS kategori_nama
       FROM items i
       LEFT JOIN trees_kategori k ON i.kategori_id = k.id
-      WHERE i.id = ? AND i.status IN ('TAYANG_JUAL', 'DIPESAN', 'SIAP_DONASI', 'TERJUAL')
+      WHERE i.id = ? AND i.status = 'TAYANG_JUAL'
     `).get(itemId);
     if (!item) return null;
+
+    // B3 check (server-side): reject B3 items entirely
+    const kategoriTree = this.memory.getTreeKategori();
+    if (this._kategoriB3(item, kategoriTree)) return null;
 
     item.photos = this.db.prepare(
       'SELECT id, url_foto, urutan, is_utama FROM item_photos WHERE item_id = ? ORDER BY urutan'
@@ -229,6 +247,10 @@ export class SalesService {
     item.inspection = this.db.prepare(
       'SELECT kondisi_aktual, rekomendasi, usulan_harga, waktu FROM inspections WHERE item_id = ? ORDER BY id DESC LIMIT 1'
     ).get(itemId) || null;
+
+    item.service_jobs = this.db.prepare(
+      'SELECT id, hasil FROM service_jobs WHERE item_id = ?'
+    ).all(itemId);
 
     item.sisa_hari = this._sisaHari(item);
     return item;

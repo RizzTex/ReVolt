@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Detail Barang — ReVolt</title>
+  <meta name="description" content="Detail barang elektronik bekas layak pakai di ReVolt">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            revolt: { 50:'#eef8f3', 100:'#d8efe2', 600:'#1f7a5a', 700:'#186048', 800:'#134c39' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .line-clamp-3 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .no-scrollbar::-webkit-scrollbar { display:none; }
+    .no-scrollbar { scrollbar-width:none; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900">
+  <nav id="site-nav"></nav>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8">
+    <!-- Keadaan: memuat -->
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat detail barang…</p>
+    </div>
+
+    <!-- Keadaan: galat / tidak ditemukan -->
+    <div id="state-error" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Barang tidak ditemukan</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <a href="/" class="mt-4 inline-block px-4 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700">Kembali ke beranda</a>
+    </div>
+
+    <!-- Konten detail -->
+    <article id="detail-content" class="hidden">
+      <!-- Tombol kembali -->
+      <div class="mb-4">
+        <a href="/" class="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-revolt-700 transition-colors" aria-label="Kembali ke beranda">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+          Kembali ke beranda
+        </a>
+      </div>
+
+      <!-- Galeri foto -->
+      <section aria-label="Galeri foto barang" class="mb-5">
+        <div id="main-photo" class="aspect-video bg-gray-100 rounded-xl overflow-hidden mb-2">
+          <img id="main-img" src="" alt="" loading="eager" class="w-full h-full object-cover hidden">
+          <div id="main-placeholder" class="w-full h-full flex flex-col items-center justify-center text-gray-400">
+            <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span class="text-xs mt-1">Belum ada foto</span>
+          </div>
+        </div>
+        <div id="thumb-list" class="flex gap-2 overflow-x-auto no-scrollbar pb-2" aria-label="Thumbnail foto" role="list"></div>
+      </section>
+
+      <!-- Info utama -->
+      <header class="mb-4">
+        <h1 id="detail-title" class="text-xl sm:text-2xl font-bold text-gray-900">Judul barang</h1>
+        <p id="detail-price" class="mt-1 text-xl font-bold text-revolt-700">Rp 0</p>
+        <div id="detail-badges" class="mt-2 flex flex-wrap gap-1" aria-label="Label barang"></div>
+        <p id="detail-category" class="mt-2 text-sm text-gray-500">Kategori: —</p>
+      </header>
+
+      <!-- Deskripsi & hasil pengecekan -->
+      <section aria-labelledby="desc-heading" class="bg-white border border-gray-200 rounded-xl p-4 mb-5 shadow-sm">
+        <h2 id="desc-heading" class="font-semibold text-gray-900">Deskripsi</h2>
+        <p id="detail-description" class="mt-2 text-sm text-gray-700 whitespace-pre-wrap"></p>
+      </section>
+
+      <section id="inspection-section" aria-labelledby="insp-heading" class="hidden bg-white border border-gray-200 rounded-xl p-4 mb-5 shadow-sm">
+        <h2 id="insp-heading" class="font-semibold text-gray-900">Hasil pengecekan posko</h2>
+        <dl class="mt-2 grid grid-cols-2 gap-2 text-sm">
+          <dt class="text-gray-500">Kondisi aktual</dt>
+          <dd id="insp-kondisi" class="font-medium text-gray-900">—</dd>
+          <dt class="text-gray-500">Rekomendasi</dt>
+          <dd id="insp-rekomendasi" class="font-medium text-gray-900">—</dd>
+          <dt class="text-gray-500">Usulan harga</dt>
+          <dd id="insp-harga" class="font-medium text-gray-900">—</dd>
+          <dt class="text-gray-500">Waktu pengecekan</dt>
+          <dd id="insp-waktu" class="font-medium text-gray-900">—</dd>
+        </dl>
+      </section>
+
+      <!-- Tombol beli -->
+      <section aria-labelledby="buy-heading" class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm sticky bottom-4">
+        <h2 id="buy-heading" class="sr-only">Beli barang</h2>
+        <div id="buy-area" class="flex items-center gap-3"></div>
+      </section>
+    </article>
+  </main>
+
+  <footer class="border-t border-gray-200 bg-white mt-8">
+    <div class="max-w-4xl mx-auto px-4 py-6 text-center text-xs text-gray-500">
+      <p class="font-semibold text-gray-700">ReVolt</p>
+      <p>Barang elektronik bekas layak pakai dan daur ulang yang bertanggung jawab.</p>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { api, get } from '/js/api.js';
+    import { renderNav } from '/js/nav.js';
+    import { currentUser, currentRole } from '/js/auth.js';
+
+    renderNav();
+
+    const KONDISI_LABEL = {
+      berfungsi_baik: 'Berfungsi baik',
+      rusak_ringan: 'Rusak ringan',
+      tidak_berfungsi: 'Tidak berfungsi',
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    function rupiah(value) {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return 'Harga belum tersedia';
+      return 'Rp ' + n.toLocaleString('id-ID', { maximumFractionDigits: 0 });
+    }
+
+    function fotoUrl(path) {
+      if (typeof path !== 'string' || !path.trim()) return '';
+      if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/')) return path;
+      return '/uploads/' + path;
+    }
+
+    function badge(text, kelas) {
+      return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${kelas}">${escapeHtml(text)}</span>`;
+    }
+
+    function formatTanggal(iso) {
+      if (!iso) return '—';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch {
+        return iso;
+      }
+    }
+
+    // State
+    const loadingEl = document.getElementById('state-loading');
+    const errorEl = document.getElementById('state-error');
+    const errorMsgEl = document.getElementById('error-message');
+    const contentEl = document.getElementById('detail-content');
+
+    const mainImg = document.getElementById('main-img');
+    const mainPlaceholder = document.getElementById('main-placeholder');
+    const thumbList = document.getElementById('thumb-list');
+
+    const titleEl = document.getElementById('detail-title');
+    const priceEl = document.getElementById('detail-price');
+    const badgesEl = document.getElementById('detail-badges');
+    const categoryEl = document.getElementById('detail-category');
+    const descEl = document.getElementById('detail-description');
+
+    const inspSection = document.getElementById('inspection-section');
+    const inspKondisi = document.getElementById('insp-kondisi');
+    const inspRekomendasi = document.getElementById('insp-rekomendasi');
+    const inspHarga = document.getElementById('insp-harga');
+    const inspWaktu = document.getElementById('insp-waktu');
+
+    const buyArea = document.getElementById('buy-area');
+
+    function showState(state) {
+      loadingEl.classList.toggle('hidden', state !== 'loading');
+      errorEl.classList.toggle('hidden', state !== 'error');
+      contentEl.classList.toggle('hidden', state !== 'ready');
+    }
+
+    function onImgError() {
+      mainImg.classList.add('hidden');
+      mainPlaceholder.classList.remove('hidden');
+    }
+
+    function setMainPhoto(url) {
+      if (url) {
+        // Re-arm fallback once BEFORE src set so cached 404s are caught.
+        mainImg.removeEventListener('error', onImgError);
+        mainImg.addEventListener('error', onImgError, { once: true });
+        mainImg.src = url;
+        mainImg.alt = titleEl.textContent || 'Foto barang';
+        mainImg.classList.remove('hidden');
+        mainPlaceholder.classList.add('hidden');
+      } else {
+        mainImg.classList.add('hidden');
+        mainPlaceholder.classList.remove('hidden');
+      }
+    }
+
+    function renderThumbs(photos) {
+      if (!photos || !photos.length) {
+        thumbList.innerHTML = '';
+        return;
+      }
+      thumbList.innerHTML = photos.map((p, idx) => {
+        const url = fotoUrl(p.url_foto);
+        const isUtama = p.is_utama === 1 || idx === 0;
+        return `
+          <button type="button" data-url="${escapeHtml(url)}" class="thumb-btn shrink-0 w-20 h-20 rounded-lg border-2 overflow-hidden transition-colors ${isUtama ? 'border-revolt-600' : 'border-gray-200 hover:border-revolt-600'}" aria-label="Foto ${idx + 1}" aria-current="${isUtama ? 'true' : 'false'}">
+            <img src="${escapeHtml(url)}" alt="" loading="lazy" class="w-full h-full object-cover" onerror="this.parentElement.classList.add('hidden')">
+          </button>
+        `;
+      }).join('');
+
+      thumbList.querySelectorAll('.thumb-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const url = btn.dataset.url;
+          if (url) setMainPhoto(url);
+          thumbList.querySelectorAll('.thumb-btn').forEach(b => b.classList.replace('border-revolt-600', 'border-gray-200'));
+          btn.classList.replace('border-gray-200', 'border-revolt-600');
+        });
+      });
+    }
+
+    function renderBadges(item) {
+      const badges = [];
+      const kondisi = KONDISI_LABEL[item.kondisi_pengguna] || 'Kondisi belum tercatat';
+      badges.push(badge(kondisi, 'bg-gray-100 text-gray-700'));
+
+      if (item.status === 'DIPESAN') {
+        badges.push(badge('Dipesan', 'bg-amber-100 text-amber-800'));
+      }
+
+      // "Hasil service" label when service_jobs has successful service
+      const hasSuccessfulService = item.service_jobs && Array.isArray(item.service_jobs) && item.service_jobs.some(sj => sj.hasil === 'berhasil');
+      if (hasSuccessfulService || item.service === true) {
+        badges.push(badge('Hasil service', 'bg-blue-100 text-blue-800'));
+      }
+
+      const sisa = Number.isFinite(Number(item.sisa_hari)) ? Math.max(0, Math.floor(Number(item.sisa_hari))) : null;
+      if (sisa !== null) {
+        badges.push(badge('Sisa ' + sisa + ' hari', sisa <= 3 ? 'bg-orange-100 text-orange-800' : 'bg-revolt-50 text-revolt-700'));
+      }
+
+      badgesEl.innerHTML = badges.join('');
+    }
+
+    function renderBuyButton(item) {
+      const user = currentUser();
+      const role = currentRole();
+      const isLoggedIn = !!user;
+
+      if (!isLoggedIn) {
+        // Belum login -> link ke login.html dengan next
+        const next = encodeURIComponent(window.location.pathname + window.location.search);
+        buyArea.innerHTML = `
+          <a href="/login.html?next=${next}" class="flex-1 px-4 py-3 rounded-lg bg-revolt-600 text-white font-medium text-center hover:bg-revolt-700 transition-colors">
+            Login untuk beli
+          </a>
+        `;
+        return;
+      }
+
+      if (role === 'pengguna') {
+        // Sudah login sebagai pengguna -> tombol disabled "Segera hadir" (10B belum dibangun)
+        buyArea.innerHTML = `
+          <button type="button" disabled class="flex-1 px-4 py-3 rounded-lg bg-gray-200 text-gray-500 font-medium text-center cursor-not-allowed">
+            Segera hadir
+          </button>
+        `;
+        return;
+      }
+
+      // Role lain (petugas, driver, admin) -> info tidak bisa beli
+      buyArea.innerHTML = `
+        <span class="flex-1 px-4 py-3 rounded-lg bg-gray-100 text-gray-500 text-center text-sm">
+          Hanya pengguna yang dapat membeli
+        </span>
+      `;
+    }
+
+    async function loadDetail() {
+      showState('loading');
+
+      const params = new URLSearchParams(window.location.search);
+      const idStr = params.get('id');
+      const id = Number(idStr);
+
+      if (!idStr || !Number.isInteger(id) || id < 1) {
+        showState('error');
+        errorMsgEl.textContent = 'ID barang tidak valid.';
+        return;
+      }
+
+      try {
+        const data = await get('/api/showcase/' + id);
+
+        if (!data) {
+          showState('error');
+          errorMsgEl.textContent = 'Barang tidak ditemukan.';
+          return;
+        }
+
+        // Render
+        titleEl.textContent = typeof data.judul === 'string' && data.judul.trim() ? data.judul : 'Barang tanpa judul';
+        document.title = titleEl.textContent + ' — ReVolt';
+
+        priceEl.textContent = rupiah(data.harga);
+        categoryEl.textContent = 'Kategori: ' + escapeHtml(data.kategori_nama || 'Kategori umum');
+
+        descEl.textContent = typeof data.deskripsi === 'string' && data.deskripsi.trim() ? data.deskripsi : 'Tidak ada deskripsi.';
+
+        // Photos
+        const photos = Array.isArray(data.photos) ? data.photos : [];
+        const mainPhoto = photos.find(p => p.is_utama === 1) || photos[0] || null;
+        setMainPhoto(mainPhoto ? fotoUrl(mainPhoto.url_foto) : '');
+        renderThumbs(photos);
+
+        // Badges
+        renderBadges(data);
+
+        // Inspection
+        if (data.inspection) {
+          inspSection.classList.remove('hidden');
+          inspKondisi.textContent = data.inspection.kondisi_aktual || '—';
+          inspRekomendasi.textContent = data.inspection.rekomendasi || '—';
+          inspHarga.textContent = data.inspection.usulan_harga ? rupiah(data.inspection.usulan_harga) : '—';
+          inspWaktu.textContent = formatTanggal(data.inspection.waktu);
+        } else {
+          inspSection.classList.add('hidden');
+        }
+
+        // Buy button
+        renderBuyButton(data);
+
+        showState('ready');
+      } catch (err) {
+        showState('error');
+        errorMsgEl.textContent = err && err.message ? err.message : 'Gagal memuat detail barang. Silakan coba lagi.';
+      }
+    }
+
+    loadDetail();
+  </script>
+</body>
+</html>

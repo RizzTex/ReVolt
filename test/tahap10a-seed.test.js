@@ -85,7 +85,7 @@ describe('Sub-Tahap 10A: Seed Showcase Sample Items', () => {
   it('1.1 Seed dijalankan 2x tidak menggandakan item showcase', () => {
     const count = db.prepare(`SELECT COUNT(*) as c FROM items WHERE status = 'TAYANG_JUAL'`).get();
     // Seed awal (tahap5) sudah membuat beberapa item TAYANG_JUAL,
-    // showcase seed menambah 8 item baru. Total seharusnya konsisten setelah 2x run.
+    // showcase seed menambah 7 item baru (tanpa B3). Total seharusnya konsisten setelah 2x run.
     // Kita cek apakah ada item showcase spesifik berdasarkan judul unik.
     const showcaseTitles = [
       'Laptop Gaming ASUS ROG',
@@ -95,7 +95,6 @@ describe('Sub-Tahap 10A: Seed Showcase Sample Items', () => {
       'iPad Air Gen 5 WiFi 64GB',
       'Smart TV Samsung 55" 4K',
       'Set Kabel & Charger Lengkap',
-      'Power Bank 20000mAh Fast Charge',
     ];
 
     for (const title of showcaseTitles) {
@@ -116,12 +115,11 @@ describe('Sub-Tahap 10A: Seed Showcase Sample Items', () => {
         'iPhone 13 Pro 128GB',
         'iPad Air Gen 5 WiFi 64GB',
         'Smart TV Samsung 55" 4K',
-        'Set Kabel & Charger Lengkap',
-        'Power Bank 20000mAh Fast Charge'
+        'Set Kabel & Charger Lengkap'
       )
     `).all();
 
-    assert.strictEqual(items.length, 8, 'Semua 8 item showcase harus punya foto utama');
+    assert.strictEqual(items.length, 7, 'Semua 7 item showcase harus punya foto utama');
     for (const item of items) {
       assert.ok(item.url_foto.startsWith('/img/demo/'), `Foto ${item.judul} harus path /img/demo/: ${item.url_foto}`);
       assert.ok(item.url_foto.endsWith('.svg'), `Foto ${item.judul} harus .svg`);
@@ -178,7 +176,6 @@ describe('Sub-Tahap 10A: Seed Showcase Sample Items', () => {
       'iPad Air Gen 5 WiFi 64GB',
       'Smart TV Samsung 55" 4K',
       'Set Kabel & Charger Lengkap',
-      'Power Bank 20000mAh Fast Charge',
     ];
 
     for (const title of showcaseTitles) {
@@ -227,5 +224,105 @@ describe('Sub-Tahap 10A: Seed Showcase Sample Items', () => {
         assert.ok(asc.body[i-1].harga <= asc.body[i].harga);
       }
     }
+  });
+
+  it('2.6 Item B3 tidak boleh tayang di showcase meskipun di-INSERT langsung dengan status TAYANG_JUAL', async () => {
+    const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
+    const kategoriB3 = db.prepare('SELECT id, name FROM trees_kategori WHERE is_b3 = 1 LIMIT 1').get();
+    assert.ok(kategoriB3, 'Harus ada kategori B3 di seed');
+
+    const judulB3 = 'Power Bank Uji B3 Langsung SQL';
+    const result = db.prepare(`
+      INSERT INTO items (owner_id, kategori_id, judul, deskripsi, kondisi_pengguna, cara_serah, status, is_b3, harga, tayang_at)
+      VALUES (?, ?, ?, 'Barang B3 ilegal untuk katalog', 'rusak_ringan', 'antar_sendiri', 'TAYANG_JUAL', 0, 999999, CURRENT_TIMESTAMP)
+    `).run(admin.id, kategoriB3.id, judulB3);
+    const itemId = Number(result.lastInsertRowid);
+
+    try {
+      const res = await request('GET', '/api/showcase', null);
+      assert.strictEqual(res.status, 200);
+      const found = res.body.find(x => x.id === itemId);
+      assert.strictEqual(found, undefined, 'Item B3 tidak boleh muncul di /api/showcase');
+      const bySearch = await request('GET', '/api/showcase?q=Uji%20B3', null);
+      assert.strictEqual(bySearch.status, 200);
+      assert.strictEqual(
+        bySearch.body.find(x => x.id === itemId),
+        undefined,
+        'Item B3 tidak boleh muncul meski pencarian atau filter kategori'
+      );
+    } finally {
+      db.prepare('DELETE FROM items WHERE id = ?').run(itemId);
+    }
+  });
+
+  // ---------------------------------------------------------
+  // 3. Endpoint GET /api/showcase/:id (detail)
+  // ---------------------------------------------------------
+  it('3.1 Valid non-B3 TAYANG_JUAL detail -> 200 dengan data lengkap', async () => {
+    const listRes = await request('GET', '/api/showcase', null);
+    assert.strictEqual(listRes.status, 200);
+    const firstItem = listRes.body[0];
+    assert.ok(firstItem, 'Harus ada minimal 1 item di showcase');
+
+    const detailRes = await request('GET', `/api/showcase/${firstItem.id}`, null);
+    assert.strictEqual(detailRes.status, 200);
+    assert.strictEqual(detailRes.body.id, firstItem.id);
+    assert.ok(Array.isArray(detailRes.body.photos), 'photos harus array');
+    assert.ok(detailRes.body.photos.length > 0, 'Minimal 1 foto');
+    assert.ok(detailRes.body.inspection !== undefined, 'inspection harus ada (bisa null)');
+    assert.ok(typeof detailRes.body.sisa_hari === 'number', 'sisa_hari harus number');
+    assert.ok(typeof detailRes.body.judul === 'string', 'judul harus string');
+    assert.ok(typeof detailRes.body.harga === 'number', 'harga harus number');
+    assert.ok(typeof detailRes.body.kondisi_pengguna === 'string', 'kondisi_pengguna harus string');
+    assert.ok(typeof detailRes.body.kategori_nama === 'string', 'kategori_nama harus string');
+    assert.ok(typeof detailRes.body.deskripsi === 'string', 'deskripsi harus string');
+  });
+
+  it('3.2 Item B3 -> 404 meski status TAYANG_JUAL', async () => {
+    // Insert B3 item directly with TAYANG_JUAL status
+    const admin = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
+    const kategoriB3 = db.prepare('SELECT id FROM trees_kategori WHERE is_b3 = 1 LIMIT 1').get();
+    assert.ok(kategoriB3, 'Harus ada kategori B3 di seed');
+
+    const judulB3 = 'B3 Test Item Detail';
+    const result = db.prepare(`
+      INSERT INTO items (owner_id, kategori_id, judul, deskripsi, kondisi_pengguna, cara_serah, status, is_b3, harga, tayang_at)
+      VALUES (?, ?, ?, 'Item B3 untuk test detail', 'rusak_ringan', 'antar_sendiri', 'TAYANG_JUAL', 0, 100000, CURRENT_TIMESTAMP)
+    `).run(admin.id, kategoriB3.id, judulB3);
+    const itemId = Number(result.lastInsertRowid);
+
+    try {
+      const res = await request('GET', `/api/showcase/${itemId}`, null);
+      assert.strictEqual(res.status, 404, 'B3 item harus return 404');
+      assert.ok(res.body.error && res.body.error.includes('tidak ditemukan'), 'Pesan error harus ramah');
+    } finally {
+      db.prepare('DELETE FROM items WHERE id = ?').run(itemId);
+    }
+  });
+
+  it('3.3 Random ID tidak ada -> 404', async () => {
+    const res = await request('GET', '/api/showcase/999999999', null);
+    assert.strictEqual(res.status, 404, 'ID tidak exist harus return 404');
+    assert.ok(res.body.error && res.body.error.includes('tidak ditemukan'), 'Pesan error harus ramah');
+  });
+
+  it('3.4 Item status DIPESAN -> 404 (hanya TAYANG_JUAL yang boleh detail)', async () => {
+    const dipesan = db.prepare("SELECT id FROM items WHERE status = 'DIPESAN' LIMIT 1").get();
+    if (!dipesan) {
+      console.log('[test] Skip 3.4: tidak ada item DIPESAN di seed');
+      return;
+    }
+    const res = await request('GET', `/api/showcase/${dipesan.id}`, null);
+    assert.strictEqual(res.status, 404, 'Item DIPESAN tidak boleh muncul di detail publik');
+  });
+
+  it('3.5 Item status SIAP_DONASI -> 404', async () => {
+    const donasi = db.prepare("SELECT id FROM items WHERE status = 'SIAP_DONASI' LIMIT 1").get();
+    if (!donasi) {
+      console.log('[test] Skip 3.5: tidak ada item SIAP_DONASI di seed');
+      return;
+    }
+    const res = await request('GET', `/api/showcase/${donasi.id}`, null);
+    assert.strictEqual(res.status, 404, 'Item SIAP_DONASI tidak boleh muncul di detail publik');
   });
 });
