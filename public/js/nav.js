@@ -27,10 +27,22 @@ const AVAILABLE_PAGES = {
     { href: '/admin/armada.html', label: 'Armada & Peta', id: 'nav-admin-armada' },
   ],
   // Role lain: menu kosong di 10.0; tampilkan "Segera hadir" sebagai placeholder.
-  petugas: [],
-  // 10C: halaman peta rute untuk driver.
+  // 10D: halaman petugas posko.
+  petugas: [
+    { href: '/petugas/konfirmasi.html', label: 'Konfirmasi', id: 'nav-pt-konfirmasi' },
+    { href: '/petugas/pengecekan.html', label: 'Pengecekan', id: 'nav-pt-pengecekan' },
+    { href: '/petugas/form-cek.html', label: 'Form Cek', id: 'nav-pt-form-cek' },
+    { href: '/petugas/service.html', label: 'Service', id: 'nav-pt-service' },
+    { href: '/petugas/bongkar.html', label: 'Bongkar', id: 'nav-pt-bongkar' },
+    { href: '/petugas/scan-simulator.html', label: 'Scan Logam', id: 'nav-pt-scan' },
+    { href: '/petugas/lot.html', label: 'Lot Logam', id: 'nav-pt-lot' },
+  ],
+  // 10C-10D: halaman driver.
   driver: [
     { href: '/driver/peta.html', label: 'Peta Rute', id: 'nav-driver-peta' },
+    { href: '/driver/tugas.html', label: 'Tugas', id: 'nav-driver-tugas' },
+    { href: '/driver/titik-singgah.html', label: 'Titik Singgah', id: 'nav-driver-titik' },
+    { href: '/driver/status.html', label: 'Status', id: 'nav-driver-status' },
   ],
   // 10B: halaman pengguna sudah tersedia. 10C: tambah lacak armada.
   pengguna: [

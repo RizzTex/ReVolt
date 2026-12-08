@@ -200,7 +200,26 @@ Baca: `Docs/PRD.md` bagian **10. Rancangan API** (baris 428–453). Tabel di baw
 
 ---
 
-## 12. Catatan Penting
+## 12. Endpoint Tambahan Tahap 10D (UI Role)
+
+| # | Method | Path | Role | Summary | Response (example) | Curl |
+|---|--------|------|------|---------|-------------------|------|
+| 57 | GET | `/api/petugas/barang?status=...` | petugas | Daftar barang untuk diproses posko; `status=SEMUA` atau status item; admin melihat semua | `[{"id":1,"kode":"...","nama_barang":"...","status":"DIAJUKAN","pemilik_nama":"..."}]` | `curl -s "http://localhost:3101/api/petugas/barang?status=DIAJUKAN" -b "token=..."` |
+| 58 | POST | `/api/petugas/barang/:id/terima` | petugas | Terima barang yang `DIAJUKAN` atau `DIANTAR_SENDIRI` menjadi `TIBA_DI_POSKO` | `{"message":"Barang diterima di posko","item":{...}}` | `curl -s -X POST http://localhost:3101/api/petugas/barang/1/terima -b "token=..."` |
+| 59 | POST | `/api/petugas/inspeksi` | petugas | Ambil antrean cek berikutnya atau cek barang tertentu; field `foto` (opsional) disimpan di `inspection_queue.foto` | `{"item":{...},"recommendations":{"stack_tops":[...],"b3_warning":null}}` | `curl -s -X POST http://localhost:3101/api/petugas/inspeksi -b "token=..." -F 'item_id=1' -F 'foto=@./foto.jpg'` |
+| 60 | DELETE | `/api/components/:id` | petugas, admin | Hapus komponen dari barang bongkar (petugas hanya untuk item sendiri) | `{"message":"Komponen berhasil dihapus"}` | `curl -s -X DELETE http://localhost:3101/api/components/1 -b "token=..."` |
+| 61 | GET | `/api/petugas/scans` | petugas, admin | Status antrean scan & riwayat `metal_scans`; tidak mengembalikan `api_key_hash` | `{"queue":[],"queue_size":0,"scans":[{"id":1,"item_id":1,"judul":"...","hasil":"LOGAM","waktu":"..."}]}` | `curl -s http://localhost:3101/api/petugas/scans -b "token=..."` |
+| 62 | GET | `/api/lots` | petugas, admin | Daftar lot logam; `api_key_hash` tidak pernah disertakan | `[{"id":1,"item_id":1,"berat":1.25,"status":"MENUNGGU_SMELTER","smelter_node_id":"S1"}]` | `curl -s http://localhost:3101/api/lots -b "token=..."` |
+| 63 | POST | `/api/driver/route-stops` | driver | Sisip titik singgah pada pickup milik armada driver; DB + `SinglyLinkedList` dalam 1 transaksi | `{"message":"Titik singgah ditambahkan","route_stops":[{"id":1,"urutan":1,"node_id":"R1","node_nama":"..."}]}` | `curl -s -X POST http://localhost:3101/api/driver/route-stops -H "Content-Type: application/json" -b "token=..." -d '{"pickup_id":1,"node_id":"R2","posisi":2}'` |
+| 64 | DELETE | `/api/driver/route-stops/:id` | driver | Hapus titik singgah milik armada driver; resequence + sinkronkan `SinglyLinkedList` | `{"message":"Titik singgah dihapus","route_stops":[]}` | `curl -s -X DELETE http://localhost:3101/api/driver/route-stops/1 -b "token=..."` |
+
+**Halaman UI 10D:**
+- Petugas: `/petugas/konfirmasi.html`, `/petugas/pengecekan.html`, `/petugas/form-cek.html`, `/petugas/service.html`, `/petugas/bongkar.html`, `/petugas/scan-simulator.html`, `/petugas/lot.html`
+- Driver: `/driver/peta.html`, `/driver/tugas.html`, `/driver/titik-singgah.html`, `/driver/status.html`
+
+---
+
+## 13. Catatan Penting
 
 - **Semua role login mendapatkan token via `Set-Cookie: token=...`** pada respons login. Kirimkan ulang di request selanjutnya melalui header `Cookie: token=...`.
 - **Endpoint IoT scan** (`/api/iot/scan`) menggunakan `x-api-key` header, bukan JWT. Key dev: `IOT-SIM-001` (sudah terhash di database saat seeding).
