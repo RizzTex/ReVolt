@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Titik Singgah — ReVolt</title>
+  <meta name="description" content="Kelola titik singgah rute armada driver.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Titik Singgah Rute</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Sisipkan atau hapus titik singgah pada rute armada Anda.</p>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat titik singgah…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-empty" class="hidden bg-white border border-gray-200 rounded-xl p-6 text-center text-sm text-gray-600">
+      Akun driver ini belum punya armada. Hubungi Admin untuk menautkan armada.
+    </div>
+
+    <div id="state-ready" class="hidden space-y-5">
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 id="fleet-nama" class="font-semibold text-gray-900">-</h2>
+          <p id="pickup-info" class="text-xs text-gray-500 mt-0.5">-</p>
+        </div>
+        <span id="fleet-status" class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-700">-</span>
+      </section>
+
+      <div id="feedback-box" role="status" aria-live="polite" class="hidden rounded-xl p-3 text-sm border"></div>
+
+      <section id="no-pickup-box" class="hidden bg-white border border-gray-200 rounded-xl p-5 text-sm text-gray-600">
+        Belum ada tugas penjemputan aktif untuk armada ini. Titik singgah hanya dapat dikelola saat tugas aktif.
+      </section>
+
+      <section id="form-section" class="hidden bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <h2 class="font-semibold text-gray-900 mb-3">Sisip Titik Singgah</h2>
+        <form id="form-sisip" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+          <input type="hidden" id="input-pickup-id">
+          <div class="sm:col-span-2">
+            <label for="input-node" class="block text-xs font-medium text-gray-700 mb-1">Titik / Node</label>
+            <select id="input-node" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-revolt-600">
+              <option value="">Pilih node…</option>
+            </select>
+          </div>
+          <div>
+            <label for="input-posisi" class="block text-xs font-medium text-gray-700 mb-1">Posisi (opsional)</label>
+            <input id="input-posisi" type="number" min="1" placeholder="Akhir" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          </div>
+          <div>
+            <button id="btn-sisip" type="submit" class="w-full px-4 py-2 rounded-lg bg-revolt-700 text-white text-sm font-medium hover:bg-revolt-800 disabled:opacity-50">
+              Sisip Titik
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section id="list-section" aria-labelledby="judul-singgah">
+        <h2 id="judul-singgah" class="font-semibold text-gray-900 mb-2">Daftar Titik Singgah Aktif</h2>
+        <p id="singgah-empty" class="hidden text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-4">Belum ada titik singgah pada rute ini.</p>
+        <ol id="singgah-list" class="space-y-2"></ol>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, post, del } from '/js/api.js';
+
+    renderNav();
+    if (!requireRole('driver')) throw new Error('redirect');
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'), error: $('state-error'), errorMsg: $('error-message'), retry: $('btn-coba-lagi'),
+      empty: $('state-empty'), ready: $('state-ready'),
+      fleetNama: $('fleet-nama'), fleetStatus: $('fleet-status'), pickupInfo: $('pickup-info'),
+      feedback: $('feedback-box'), noPickup: $('no-pickup-box'), formSection: $('form-section'),
+      formSisip: $('form-sisip'), inputPickupId: $('input-pickup-id'), inputNode: $('input-node'),
+      inputPosisi: $('input-posisi'), btnSisip: $('btn-sisip'),
+      singgahEmpty: $('singgah-empty'), singgahList: $('singgah-list'),
+    };
+
+    function esc(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.empty.classList.toggle('hidden', mode !== 'empty');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    function showFeedback(msg, isError = false) {
+      els.feedback.textContent = msg;
+      els.feedback.className = 'rounded-xl p-3 text-sm border ' + (isError
+        ? 'bg-red-50 border-red-200 text-red-700'
+        : 'bg-revolt-50 border-revolt-100 text-revolt-800');
+      els.feedback.classList.remove('hidden');
+    }
+
+    function hideFeedback() {
+      els.feedback.classList.add('hidden');
+    }
+
+    function renderStops(route) {
+      const stops = Array.isArray(route) ? route : [];
+      els.inputPosisi.max = String(stops.length + 1);
+      if (!stops.length) {
+        els.singgahList.innerHTML = '';
+        els.singgahEmpty.classList.remove('hidden');
+        return;
+      }
+      els.singgahEmpty.classList.add('hidden');
+      els.singgahList.innerHTML = stops.map((s, i) => `
+        <li class="bg-white border border-gray-200 rounded-lg px-4 py-2.5 flex items-center gap-3 shadow-sm">
+          <span class="flex items-center justify-center w-6 h-6 rounded-full bg-revolt-100 text-revolt-800 text-xs font-bold shrink-0">${esc(s.urutan ?? (i + 1))}</span>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium text-gray-800 truncate">${esc(s.node_nama || s.node_id || '-')}</p>
+            <p class="text-xs text-gray-400">${esc(s.node_id || '')}</p>
+          </div>
+          ${s.id != null ? `
+            <button type="button" data-delete-id="${esc(s.id)}" class="btn-hapus px-2.5 py-1 rounded-lg border border-red-200 text-red-700 text-xs font-medium hover:bg-red-50 shrink-0">
+              Hapus
+            </button>` : ''}
+        </li>`).join('');
+    }
+
+    function renderData(data) {
+      const f = data && data.fleet;
+      if (!f || f.id == null) {
+        setTampil('empty');
+        return;
+      }
+      els.fleetNama.textContent = f.nama || 'Armada';
+      els.fleetStatus.textContent = f.status || '-';
+      els.fleetStatus.className = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ' +
+        (f.status === 'BERTUGAS' ? 'bg-revolt-100 text-revolt-800' : 'bg-gray-100 text-gray-700');
+
+      const p = data.pickup;
+      if (p && p.id != null) {
+        els.pickupInfo.textContent = `Pickup #${p.id} · ${p.item_judul || 'Barang'} (${p.status || '-'})`;
+        els.inputPickupId.value = String(p.id);
+        els.noPickup.classList.add('hidden');
+        els.formSection.classList.remove('hidden');
+      } else {
+        els.pickupInfo.textContent = 'Tidak ada pickup aktif';
+        els.inputPickupId.value = '';
+        els.noPickup.classList.remove('hidden');
+        els.formSection.classList.add('hidden');
+      }
+
+      renderStops(data.route_stops);
+      setTampil('ready');
+    }
+
+    async function loadNodes() {
+      const graph = await get('/api/public/graph');
+      const nodes = Array.isArray(graph && graph.nodes) ? graph.nodes : [];
+      const current = els.inputNode.value;
+      els.inputNode.innerHTML = '<option value="">Pilih node…</option>' +
+        nodes.map(n => `<option value="${esc(n.id)}">${esc(n.nama || n.id)} (${esc(n.id)})</option>`).join('');
+      if (current) els.inputNode.value = current;
+    }
+
+    async function loadAll() {
+      setTampil('loading');
+      hideFeedback();
+      try {
+        const [armada] = await Promise.all([get('/api/driver/armada'), loadNodes()]);
+        renderData(armada);
+      } catch (err) {
+        const msg = err && err.message ? err.message : '';
+        if (/tidak ditemukan|kode 404/i.test(msg)) {
+          setTampil('empty');
+          return;
+        }
+        els.errorMsg.textContent = msg || 'Terjadi kesalahan. Silakan coba lagi.';
+        setTampil('error');
+      }
+    }
+
+    els.formSisip.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideFeedback();
+      const pickupId = Number(els.inputPickupId.value);
+      const nodeId = els.inputNode.value.trim();
+      const posRaw = els.inputPosisi.value.trim();
+      if (!pickupId || !nodeId) {
+        showFeedback('Pilih titik node terlebih dahulu.', true);
+        return;
+      }
+      const payload = { pickup_id: pickupId, node_id: nodeId };
+      if (posRaw !== '') payload.posisi = Number(posRaw);
+
+      els.btnSisip.disabled = true;
+      try {
+        const res = await post('/api/driver/route-stops', payload);
+        renderStops(res.route_stops);
+        els.inputPosisi.value = '';
+        showFeedback(res.message || 'Titik singgah ditambahkan.');
+      } catch (err) {
+        showFeedback(err && err.message ? err.message : 'Gagal menambah titik singgah.', true);
+      } finally {
+        els.btnSisip.disabled = false;
+      }
+    });
+
+    els.singgahList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.btn-hapus');
+      if (!btn) return;
+      const id = btn.getAttribute('data-delete-id');
+      if (!id) return;
+      hideFeedback();
+      btn.disabled = true;
+      try {
+        const res = await del(`/api/driver/route-stops/${encodeURIComponent(id)}`);
+        renderStops(res.route_stops);
+        showFeedback(res.message || 'Titik singgah dihapus.');
+      } catch (err) {
+        showFeedback(err && err.message ? err.message : 'Gagal menghapus titik singgah.', true);
+        btn.disabled = false;
+      }
+    });
+
+    els.retry.addEventListener('click', loadAll);
+    loadAll();
+  </script>
+</body>
+</html>

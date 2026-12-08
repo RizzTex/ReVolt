@@ -255,4 +255,145 @@ describe('Tahap 10C: Peta Graph & Pelacakan Armada', () => {
       assert.notStrictEqual(p1, p2);
     });
   });
+
+  describe('10D-4: Driver route-stops (POST & DELETE)', () => {
+    let driver1FleetId, driver2Id, driver2Token, driver2FleetId, pickupDriver1Id, pickupDriver2Id;
+    let nodeExtra;
+
+    before(async () => {
+      const f1 = db.prepare('SELECT id FROM fleets WHERE driver_id = ?').get(driver1Id);
+      assert.ok(f1, 'driver1 harus punya armada');
+      driver1FleetId = f1.id;
+
+      // Pastikan armada driver1 IDLE & bersih dari route_stops lama sebelum assign baru
+      db.prepare('DELETE FROM route_stops WHERE fleet_id = ?').run(driver1FleetId);
+      db.prepare("UPDATE pickups SET status = 'DIBATALKAN' WHERE fleet_id = ? AND status NOT IN ('DIBATALKAN', 'TIBA_DI_POSKO')").run(driver1FleetId);
+      db.prepare("UPDATE fleets SET status = 'IDLE', node_id = ? WHERE id = ?").run(nodePosko, driver1FleetId);
+
+      // Siapkan driver2 dengan armada berbeda
+      const d2 = db.prepare("SELECT id FROM users WHERE role = 'driver' AND id != ? LIMIT 1").get(driver1Id);
+      if (d2) {
+        driver2Id = d2.id;
+      } else {
+        const ins = db.prepare("INSERT INTO users (name, email, password_hash, role) VALUES ('Driver Dua', 'driver2@test.local', 'x', 'driver')").run();
+        driver2Id = Number(ins.lastInsertRowid);
+      }
+      driver2Token = sign(driver2Id, 'driver');
+
+      let f2 = db.prepare('SELECT id FROM fleets WHERE driver_id = ?').get(driver2Id);
+      if (!f2) {
+        const otherFleet = db.prepare('SELECT id FROM fleets WHERE id != ? LIMIT 1').get(driver1FleetId);
+        db.prepare('UPDATE fleets SET driver_id = ? WHERE id = ?').run(driver2Id, otherFleet.id);
+        f2 = { id: otherFleet.id };
+      }
+      driver2FleetId = f2.id;
+      db.prepare('DELETE FROM route_stops WHERE fleet_id = ?').run(driver2FleetId);
+      db.prepare("UPDATE pickups SET status = 'DIBATALKAN' WHERE fleet_id = ? AND status NOT IN ('DIBATALKAN', 'TIBA_DI_POSKO')").run(driver2FleetId);
+      db.prepare("UPDATE fleets SET status = 'IDLE', node_id = ? WHERE id = ?").run(nodePosko, driver2FleetId);
+
+      // Buat pickup untuk driver1 dan driver2
+      const item1 = makePickupFor(user1Id, 'Barang Driver1 10D4');
+      const r1 = await reqJson('POST', '/api/pengguna/pickups', { item_id: item1, titik_node_id: nodeRumah }, user1Token);
+      assert.strictEqual(r1.status, 201);
+      pickupDriver1Id = r1.body.pickup.id;
+      const a1 = await reqJson('POST', `/api/admin/pickups/${pickupDriver1Id}/assign`, { fleet_id: driver1FleetId }, adminToken);
+      assert.strictEqual(a1.status, 200);
+
+      const item2 = makePickupFor(user2Id, 'Barang Driver2 10D4');
+      const r2 = await reqJson('POST', '/api/pengguna/pickups', { item_id: item2, titik_node_id: nodeRumah }, user2Token);
+      assert.strictEqual(r2.status, 201);
+      pickupDriver2Id = r2.body.pickup.id;
+      const a2 = await reqJson('POST', `/api/admin/pickups/${pickupDriver2Id}/assign`, { fleet_id: driver2FleetId }, adminToken);
+      assert.strictEqual(a2.status, 200);
+
+      nodeExtra = db.prepare("SELECT id FROM nodes WHERE id NOT IN (?, ?) LIMIT 1").get(nodeRumah, nodePosko).id;
+    });
+
+    it('role bukan driver (pengguna/admin) ditolak 403', async () => {
+      const rUser = await reqJson('POST', '/api/driver/route-stops', { pickup_id: pickupDriver1Id, node_id: nodeExtra }, user1Token);
+      assert.strictEqual(rUser.status, 403);
+      const rAdmin = await reqJson('DELETE', '/api/driver/route-stops/1', null, adminToken);
+      assert.strictEqual(rAdmin.status, 403);
+    });
+
+    it('driver lain tidak bisa sisip atau hapus pada armada orang (403)', async () => {
+      const rPost = await reqJson('POST', '/api/driver/route-stops', { pickup_id: pickupDriver1Id, node_id: nodeExtra }, driver2Token);
+      assert.strictEqual(rPost.status, 403);
+
+      const stopF1 = db.prepare('SELECT id FROM route_stops WHERE fleet_id = ? LIMIT 1').get(driver1FleetId);
+      assert.ok(stopF1);
+      const rDel = await reqJson('DELETE', `/api/driver/route-stops/${stopF1.id}`, null, driver2Token);
+      assert.strictEqual(rDel.status, 403);
+    });
+
+    it('kasus normal: sisip posisi tengah & hapus lalu resequence + SinglyLinkedList konsisten', async () => {
+      const beforeCount = db.prepare('SELECT COUNT(*) as c FROM route_stops WHERE fleet_id = ?').get(driver1FleetId).c;
+      const resAdd = await reqJson('POST', '/api/driver/route-stops', {
+        pickup_id: pickupDriver1Id,
+        node_id: nodeExtra,
+        posisi: 2,
+      }, driver1Token);
+      assert.strictEqual(resAdd.status, 201);
+      assert.strictEqual(resAdd.body.route_stops.length, beforeCount + 1);
+      assert.strictEqual(resAdd.body.route_stops[1].node_id, nodeExtra);
+      assert.strictEqual(resAdd.body.route_stops[1].urutan, 2);
+
+      const memArrAfterAdd = pickupsService.memory.getRouteStops(driver1FleetId).toArray();
+      assert.strictEqual(memArrAfterAdd.length, resAdd.body.route_stops.length);
+      assert.strictEqual(memArrAfterAdd[1].node_id, nodeExtra);
+
+      // Posisi di luar batas ditolak 400
+      const resBadPos = await reqJson('POST', '/api/driver/route-stops', {
+        pickup_id: pickupDriver1Id,
+        node_id: nodeExtra,
+        posisi: 999,
+      }, driver1Token);
+      assert.strictEqual(resBadPos.status, 400);
+
+      // Hapus elemen yang baru disisip
+      const insertedId = resAdd.body.route_stops[1].id;
+      const resDel = await reqJson('DELETE', `/api/driver/route-stops/${insertedId}`, null, driver1Token);
+      assert.strictEqual(resDel.status, 200);
+      assert.strictEqual(resDel.body.route_stops.length, beforeCount);
+      resDel.body.route_stops.forEach((s, idx) => assert.strictEqual(s.urutan, idx + 1));
+
+      const memArrAfterDel = pickupsService.memory.getRouteStops(driver1FleetId).toArray();
+      assert.strictEqual(memArrAfterDel.length, beforeCount);
+    });
+
+    it('satu elemen & elemen terakhir lalu kosong: hapus hingga 0, hapus saat kosong -> 404', async () => {
+      // Kosongkan route_stops driver2 lalu sisip tepat 2 elemen untuk uji hapus elemen terakhir -> 1 elemen -> 0 elemen -> hapus saat kosong
+      db.prepare('DELETE FROM route_stops WHERE fleet_id = ?').run(driver2FleetId);
+      pickupsService.memory.getRouteStops(driver2FleetId).clear();
+
+      // Sisip elemen 1 (saat kosong)
+      const add1 = await reqJson('POST', '/api/driver/route-stops', { pickup_id: pickupDriver2Id, node_id: nodeRumah }, driver2Token);
+      assert.strictEqual(add1.status, 201);
+      assert.strictEqual(add1.body.route_stops.length, 1);
+      assert.strictEqual(add1.body.route_stops[0].urutan, 1);
+
+      // Sisip elemen 2 di akhir
+      const add2 = await reqJson('POST', '/api/driver/route-stops', { pickup_id: pickupDriver2Id, node_id: nodeExtra }, driver2Token);
+      assert.strictEqual(add2.status, 201);
+      assert.strictEqual(add2.body.route_stops.length, 2);
+
+      // Hapus elemen terakhir -> tersisa 1 elemen
+      const lastId = add2.body.route_stops[1].id;
+      const delLast = await reqJson('DELETE', `/api/driver/route-stops/${lastId}`, null, driver2Token);
+      assert.strictEqual(delLast.status, 200);
+      assert.strictEqual(delLast.body.route_stops.length, 1);
+      assert.strictEqual(delLast.body.route_stops[0].urutan, 1);
+
+      // Hapus satu elemen tersisa -> kosong (0 elemen)
+      const onlyId = delLast.body.route_stops[0].id;
+      const delOnly = await reqJson('DELETE', `/api/driver/route-stops/${onlyId}`, null, driver2Token);
+      assert.strictEqual(delOnly.status, 200);
+      assert.deepStrictEqual(delOnly.body.route_stops, []);
+      assert.strictEqual(pickupsService.memory.getRouteStops(driver2FleetId).size(), 0);
+
+      // Hapus saat kosong -> 404
+      const delEmpty = await reqJson('DELETE', `/api/driver/route-stops/${onlyId}`, null, driver2Token);
+      assert.strictEqual(delEmpty.status, 404);
+    });
+  });
 });

@@ -431,6 +431,25 @@ app.put('/api/driver/pickups/:id/status', verifyToken, checkRole(['driver']), as
   }
 }));
 
+// Driver route-stops (10D-4)
+app.post('/api/driver/route-stops', verifyToken, checkRole(['driver']), asyncHandler(async (req, res) => {
+  try {
+    const route_stops = pickupsService.addRouteStopForDriver(req.user.userId, req.body || {});
+    res.status(201).json({ message: 'Titik singgah ditambahkan', route_stops });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
+}));
+
+app.delete('/api/driver/route-stops/:id', verifyToken, checkRole(['driver']), asyncHandler(async (req, res) => {
+  try {
+    const route_stops = pickupsService.deleteRouteStopForDriver(req.user.userId, req.params.id);
+    res.json({ message: 'Titik singgah dihapus', route_stops });
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
+}));
+
 // Get pickup by ID
 // GET /api/pickups/:id
 app.get('/api/pickups/:id', verifyToken, (req, res) => {

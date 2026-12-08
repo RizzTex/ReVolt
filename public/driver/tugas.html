@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tugas Armada — ReVolt</title>
+  <meta name="description" content="Informasi armada dan tugas penjemputan aktif driver.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Armada &amp; Tugas Aktif</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Detail armada Anda, tugas penjemputan aktif, dan urutan titik singgah.</p>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat data armada dan tugas…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-empty" class="hidden bg-white border border-gray-200 rounded-xl p-6 text-center text-sm text-gray-600">
+      Akun driver ini belum punya armada. Hubungi Admin untuk menautkan armada.
+    </div>
+
+    <div id="state-ready" class="hidden space-y-5">
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-semibold text-gray-900" id="fleet-nama">-</h2>
+            <p class="text-xs text-gray-500 mt-0.5">Plat: <span id="fleet-plat">-</span> · Posisi: <span id="fleet-pos">-</span></p>
+          </div>
+          <span id="fleet-status" class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-gray-100 text-gray-700">-</span>
+        </div>
+      </section>
+
+      <section id="tugas-card" class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h2 class="font-semibold text-gray-900">Tugas penjemputan aktif</h2>
+          <span id="tugas-status" class="hidden inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium bg-revolt-100 text-revolt-800"></span>
+        </div>
+        <div id="tugas-empty" class="hidden text-sm text-gray-500">Belum ada tugas penjemputan aktif saat ini.</div>
+        <dl id="tugas-detail" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+          <div>
+            <dt class="text-xs text-gray-500">ID Pickup</dt>
+            <dd id="tugas-id" class="font-medium text-gray-900">-</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-gray-500">Barang</dt>
+            <dd id="tugas-barang" class="font-medium text-gray-900">-</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-gray-500">Pengguna</dt>
+            <dd id="tugas-pengguna" class="font-medium text-gray-900">-</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-gray-500">Titik Jemput</dt>
+            <dd id="tugas-tujuan" class="font-medium text-gray-900">-</dd>
+          </div>
+        </dl>
+        <div id="tugas-actions" class="hidden mt-4 pt-3 border-t border-gray-100 flex flex-wrap gap-2">
+          <a href="/driver/status.html" class="px-3 py-1.5 rounded-lg bg-revolt-700 text-white text-xs font-medium hover:bg-revolt-800">Perbarui Status</a>
+          <a href="/driver/titik-singgah.html" class="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-xs font-medium hover:bg-gray-50">Kelola Titik Singgah</a>
+          <a href="/driver/peta.html" class="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-xs font-medium hover:bg-gray-50">Lihat Peta</a>
+        </div>
+      </section>
+
+      <section aria-labelledby="judul-singgah">
+        <h2 id="judul-singgah" class="font-semibold text-gray-900 mb-2">Titik singgah rute</h2>
+        <p id="singgah-empty" class="hidden text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-4">Belum ada titik singgah pada rute ini.</p>
+        <ol id="singgah-list" class="space-y-2"></ol>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get } from '/js/api.js';
+
+    renderNav();
+    if (!requireRole('driver')) throw new Error('redirect');
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'), error: $('state-error'), errorMsg: $('error-message'), retry: $('btn-coba-lagi'),
+      empty: $('state-empty'), ready: $('state-ready'),
+      fleetNama: $('fleet-nama'), fleetPlat: $('fleet-plat'), fleetPos: $('fleet-pos'), fleetStatus: $('fleet-status'),
+      tugasStatus: $('tugas-status'), tugasEmpty: $('tugas-empty'), tugasDetail: $('tugas-detail'),
+      tugasId: $('tugas-id'), tugasBarang: $('tugas-barang'), tugasPengguna: $('tugas-pengguna'), tugasTujuan: $('tugas-tujuan'),
+      tugasActions: $('tugas-actions'), singgahEmpty: $('singgah-empty'), singgahList: $('singgah-list'),
+    };
+
+    const STATUS_LABEL = {
+      MENUNGGU: 'Menunggu armada', DITUGASKAN: 'Armada ditugaskan', MENUJU_LOKASI: 'Menuju lokasi',
+      BARANG_DIAMBIL: 'Barang diambil', MENUJU_POSKO: 'Menuju posko', TIBA_DI_POSKO: 'Tiba di posko',
+    };
+
+    function esc(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.empty.classList.toggle('hidden', mode !== 'empty');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    function render(data) {
+      const f = data && data.fleet;
+      if (!f || f.id == null) {
+        setTampil('empty');
+        return;
+      }
+      els.fleetNama.textContent = f.nama || 'Armada';
+      els.fleetPlat.textContent = f.plat || '-';
+      els.fleetPos.textContent = f.node_nama ? `${f.node_nama} (${f.node_id || '-'})` : (f.node_id || '-');
+      els.fleetStatus.textContent = f.status || '-';
+      els.fleetStatus.className = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ' +
+        (f.status === 'BERTUGAS' ? 'bg-revolt-100 text-revolt-800' : 'bg-gray-100 text-gray-700');
+
+      const p = data.pickup;
+      if (p && p.id != null) {
+        els.tugasEmpty.classList.add('hidden');
+        els.tugasDetail.classList.remove('hidden');
+        els.tugasActions.classList.remove('hidden');
+        els.tugasStatus.classList.remove('hidden');
+        els.tugasStatus.textContent = STATUS_LABEL[p.status] || p.status || '-';
+        els.tugasId.textContent = '#' + p.id;
+        els.tugasBarang.textContent = p.item_judul || '-';
+        els.tugasPengguna.textContent = p.pengguna_nama || '-';
+        els.tugasTujuan.textContent = p.tujuan_nama ? `${p.tujuan_nama} (${p.titik_node_id || '-'})` : (p.titik_node_id || '-');
+      } else {
+        els.tugasEmpty.classList.remove('hidden');
+        els.tugasDetail.classList.add('hidden');
+        els.tugasActions.classList.add('hidden');
+        els.tugasStatus.classList.add('hidden');
+      }
+
+      const route = Array.isArray(data.route_stops) ? data.route_stops : [];
+      if (route.length) {
+        els.singgahEmpty.classList.add('hidden');
+        els.singgahList.innerHTML = route.map((s, i) => `
+          <li class="bg-white border border-gray-200 rounded-lg px-4 py-2.5 flex items-center gap-3 shadow-sm">
+            <span class="flex items-center justify-center w-6 h-6 rounded-full bg-revolt-100 text-revolt-800 text-xs font-bold">${esc(s.urutan ?? (i + 1))}</span>
+            <span class="text-sm text-gray-800">${esc(s.node_nama || s.node_id || '-')}</span>
+            ${s.node_id ? `<span class="ml-auto text-xs text-gray-400">${esc(s.node_id)}</span>` : ''}
+          </li>`).join('');
+      } else {
+        els.singgahList.innerHTML = '';
+        els.singgahEmpty.classList.remove('hidden');
+      }
+
+      setTampil('ready');
+    }
+
+    async function load() {
+      setTampil('loading');
+      try {
+        const data = await get('/api/driver/armada');
+        render(data);
+      } catch (err) {
+        const msg = err && err.message ? err.message : '';
+        if (/tidak ditemukan|kode 404/i.test(msg)) {
+          setTampil('empty');
+          return;
+        }
+        els.errorMsg.textContent = msg || 'Terjadi kesalahan. Silakan coba lagi.';
+        setTampil('error');
+      }
+    }
+
+    els.retry.addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>

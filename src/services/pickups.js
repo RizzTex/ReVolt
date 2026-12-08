@@ -236,7 +236,7 @@ class PickupsService {
     let routeStops = [];
     if (pickup) {
       routeStops = this.db.prepare(`
-        SELECT rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y
+        SELECT rs.id, rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y
         FROM route_stops rs
         JOIN nodes n ON rs.node_id = n.id
         WHERE rs.fleet_id = ? AND rs.pickup_id = ?
@@ -506,6 +506,169 @@ class PickupsService {
     `).all(pickupId, pickupId);
 
     return { ...pickup, route_stops: stops };
+  }
+
+  // ==========================================
+  // 10D-4: DRIVER ROUTE STOPS (Sisip & Hapus)
+  // ==========================================
+  _rebuildMemoryRouteStops(fleetId) {
+    const list = this.memory.getRouteStops(fleetId);
+    list.clear();
+    const rows = this.db.prepare(`
+      SELECT rs.id, rs.fleet_id, rs.pickup_id, rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y
+      FROM route_stops rs
+      JOIN nodes n ON rs.node_id = n.id
+      WHERE rs.fleet_id = ?
+      ORDER BY rs.urutan ASC, rs.id ASC
+    `).all(fleetId);
+    for (const r of rows) {
+      list.insertAtTail({
+        id: r.id,
+        pickup_id: r.pickup_id,
+        urutan: r.urutan,
+        node_id: r.node_id,
+        node_nama: r.node_nama,
+      });
+    }
+    return rows;
+  }
+
+  addRouteStopForDriver(driverId, { pickup_id, node_id, posisi } = {}) {
+    const fleet = this.db.prepare('SELECT * FROM fleets WHERE driver_id = ?').get(driverId);
+    if (!fleet) {
+      const err = new Error('Armada tidak ditemukan untuk driver ini');
+      err.status = 404;
+      throw err;
+    }
+
+    const pickupId = Number(pickup_id);
+    if (!Number.isInteger(pickupId) || pickupId <= 0) {
+      const err = new Error('pickup_id tidak valid');
+      err.status = 400;
+      throw err;
+    }
+    const pickup = this.db.prepare('SELECT * FROM pickups WHERE id = ?').get(pickupId);
+    if (!pickup) {
+      const err = new Error('Pickup tidak ditemukan');
+      err.status = 404;
+      throw err;
+    }
+    if (pickup.fleet_id !== fleet.id) {
+      const err = new Error('Pickup bukan milik armada Anda');
+      err.status = 403;
+      throw err;
+    }
+
+    if (typeof node_id !== 'string' || !node_id.trim()) {
+      const err = new Error('node_id wajib diisi');
+      err.status = 400;
+      throw err;
+    }
+    const node = this.db.prepare('SELECT id FROM nodes WHERE id = ?').get(node_id.trim());
+    if (!node) {
+      const err = new Error('Node tidak ditemukan');
+      err.status = 404;
+      throw err;
+    }
+
+    const existing = this.db.prepare(`
+      SELECT id, urutan
+      FROM route_stops
+      WHERE fleet_id = ? AND pickup_id = ?
+      ORDER BY urutan ASC, id ASC
+    `).all(fleet.id, pickup.id);
+
+    const maxPos = existing.length + 1;
+    let targetPos = maxPos;
+    if (posisi !== undefined && posisi !== null && posisi !== '') {
+      const p = Number(posisi);
+      if (!Number.isInteger(p) || p < 1 || p > maxPos) {
+        const err = new Error(`posisi harus bilangan bulat 1..${maxPos}`);
+        err.status = 400;
+        throw err;
+      }
+      targetPos = p;
+    }
+
+    let stops;
+    const trx = this.db.transaction(() => {
+      this.db.prepare(`
+        UPDATE route_stops
+        SET urutan = urutan + 1
+        WHERE fleet_id = ? AND pickup_id = ? AND urutan >= ?
+      `).run(fleet.id, pickup.id, targetPos);
+
+      this.db.prepare(`
+        INSERT INTO route_stops (fleet_id, pickup_id, urutan, node_id)
+        VALUES (?, ?, ?, ?)
+      `).run(fleet.id, pickup.id, targetPos, node.id);
+
+      // Resequence agar rapat 1..N dan sinkronkan SinglyLinkedList dalam transaksi yang sama
+      const ordered = this.db.prepare(`
+        SELECT id FROM route_stops
+        WHERE fleet_id = ? AND pickup_id = ?
+        ORDER BY urutan ASC, id ASC
+      `).all(fleet.id, pickup.id);
+      const upd = this.db.prepare('UPDATE route_stops SET urutan = ? WHERE id = ?');
+      ordered.forEach((row, idx) => upd.run(idx + 1, row.id));
+
+      stops = this._rebuildMemoryRouteStops(fleet.id);
+    });
+    trx();
+
+    return stops;
+  }
+
+  deleteRouteStopForDriver(driverId, stopId) {
+    const id = Number(stopId);
+    if (!Number.isInteger(id) || id <= 0) {
+      const err = new Error('ID titik singgah tidak valid');
+      err.status = 400;
+      throw err;
+    }
+
+    const fleet = this.db.prepare('SELECT * FROM fleets WHERE driver_id = ?').get(driverId);
+    if (!fleet) {
+      const err = new Error('Armada tidak ditemukan untuk driver ini');
+      err.status = 404;
+      throw err;
+    }
+
+    const stop = this.db.prepare(`
+      SELECT rs.id, rs.fleet_id, rs.pickup_id, f.driver_id
+      FROM route_stops rs
+      JOIN fleets f ON rs.fleet_id = f.id
+      WHERE rs.id = ?
+    `).get(id);
+
+    if (!stop) {
+      const err = new Error('Titik singgah tidak ditemukan');
+      err.status = 404;
+      throw err;
+    }
+    if (stop.driver_id !== driverId || stop.fleet_id !== fleet.id) {
+      const err = new Error('Titik singgah bukan milik armada Anda');
+      err.status = 403;
+      throw err;
+    }
+
+    let stops;
+    const trx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM route_stops WHERE id = ? AND fleet_id = ?').run(id, fleet.id);
+
+      const remaining = this.db.prepare(`
+        SELECT id FROM route_stops
+        WHERE fleet_id = ? AND pickup_id = ?
+        ORDER BY urutan ASC, id ASC
+      `).all(fleet.id, stop.pickup_id);
+      const upd = this.db.prepare('UPDATE route_stops SET urutan = ? WHERE id = ?');
+      remaining.forEach((row, idx) => upd.run(idx + 1, row.id));
+
+      stops = this._rebuildMemoryRouteStops(fleet.id);
+    });
+    trx();
+
+    return stops;
   }
 
   // ==========================================
