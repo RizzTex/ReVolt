@@ -256,3 +256,33 @@ saat dokumentasi diperbarui.
 
 DB dev `revolt.sqlite` lama belum memakai skema baru (tidak dihapus tanpa izin).
 Perintah reset: `rm revolt.sqlite && npm run seed`.
+
+## Catatan tahap 10D — Batch UI petugas & driver (izin manusia 2026-12-08)
+
+Status: **selesai**. Dieksekusi berurutan melalui `scripts/gate.sh` dengan commit per sub-tahap.
+
+| Sub-tahap | Commit | Gate |
+|---|---|---|
+| 10D-1 Posko konfirmasi/antrean/form cek + foto inspeksi | `5bb578f` | 538 pass / 0 fail |
+| 10D-2 service + bongkar komponen | `06cee70` | 540 pass / 0 fail |
+| 10D-3 scan simulator + lot + endpoint baca aman | `a81c406` | 540 pass / 0 fail |
+| 10D-4 driver tugas/titik singgah/status + route-stops | `038a1cc` | 544 pass / 0 fail |
+| Penutup nav.js + Docs/API.md | `7eae222` | 544 pass / 0 fail |
+
+Keputusan yang diambil:
+- `POST /api/petugas/inspeksi` memakai `inspections.foto_tambahan` JSON (bucket `inspection_queue.foto` tidak ada di skema).
+- `GET /api/petugas/barang` menerima `status=...` termasuk `SEMUA`; default tetap status posko.
+- `GET /api/petugas/scans` dan `GET /api/lots` tidak mengembalikan `api_key_hash`; API key IoT tidak ditanam di `public/`.
+- `POST/DELETE /api/driver/route-stops` membatasi kepemilikan armada driver dan mengubah DB + `SinglyLinkedList` dalam satu transaksi.
+- `public/js/nav.js` hanya menautkan halaman yang benar-benar ada.
+
+Bukti:
+- `.scratch/gate-10D-*.log`, `.scratch/qa-10d-summary.json`.
+- `.scratch/screens-10d-auth/` 22 screenshot (11 halaman × 1280/390).
+- Runtime: endpoint 10D 200 untuk role tepat, 401 tanpa auth, 403 role salah/driver lain; route-stops insert 201, validasi 400, hapus 200 + resequence.
+- `grep` memastikan tidak ada `api_key_hash`/kunci IoT literal di `public/`.
+
+Hal menggantung (di luar batch):
+- `TAHAP10D_AUDIT_REPORT.md` dan `graphify-out/` untracked; bukan bagian batch dan tidak di-commit.
+- Satu thumbnail barang pada halaman konfirmasi tampak broken image pada data uji lokal.
+
