@@ -36,11 +36,43 @@
 
     <div id="state-ready" class="hidden space-y-5">
       <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
-        <h2 class="font-semibold text-gray-900 mb-2">Peta</h2>
-        <div class="relative w-full overflow-hidden rounded-lg border border-gray-200 bg-slate-50">
-          <svg id="map" class="w-full h-auto block" style="min-height:260px" role="img" aria-label="Peta graph dan posisi armada"></svg>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="font-semibold text-gray-900">Peta</h2>
+          <div id="map-legend" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-600" aria-label="Legenda peta">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full inline-block border border-[#0f3d2e]" style="background:#186048" aria-hidden="true"></span>
+              Posko
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full inline-block border border-[#1e40af]" style="background:#2563eb" aria-hidden="true"></span>
+              Rumah warga
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full inline-block border border-[#5b21b6]" style="background:#7c3aed" aria-hidden="true"></span>
+              Mitra
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3 h-3 rounded-full inline-block border border-[#991b1b]" style="background:#dc2626" aria-hidden="true"></span>
+              Smelter
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full inline-block border-2 border-white ring-2 ring-[#e2e8f0]" style="background:#94a3b8" aria-hidden="true"></span>
+              Armada IDLE
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-3.5 h-3.5 rounded-full inline-block border-2 border-white ring-2 ring-[#d8efe2]" style="background:#186048" aria-hidden="true"></span>
+              Armada sedang jalan
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-4 h-0.5 inline-block border-t-2 border-dashed border-[#f59e0b]" aria-hidden="true"></span>
+              Rute jemput
+            </span>
+          </div>
         </div>
-        <p class="mt-2 text-[11px] text-gray-400">Posisi diperbarui otomatis tiap 3 detik.</p>
+        <div class="relative w-full overflow-x-auto rounded-lg border border-gray-200 bg-slate-50">
+          <svg id="map" class="w-full h-auto block" style="min-width:600px;min-height:260px" role="img" aria-label="Peta graph dan posisi armada"></svg>
+        </div>
+        <p class="mt-2 text-[11px] text-gray-400">Posisi diperbarui otomatis tiap 3 detik. Geser horizontal bila layar sempit.</p>
       </section>
 
       <section aria-labelledby="judul-armada">
