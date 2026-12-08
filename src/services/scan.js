@@ -133,6 +133,37 @@ export class ScanService {
     };
   }
 
+  // Baca antrean scan in-memory + riwayat metal_scans (aman, tanpa api_key_hash)
+  getScansSnapshot(limit = 50) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+    const queue = this.memory.getQueueScan().toArray().map((q) => ({
+      item_id: q.item_id,
+      device_id: q.device_id,
+      hasil: q.hasil,
+      waktu: q.waktu,
+    }));
+    const scans = this.db.prepare(`
+      SELECT ms.id, ms.item_id, i.judul, ms.device_id, ms.hasil, ms.waktu
+      FROM metal_scans ms
+      JOIN items i ON ms.item_id = i.id
+      ORDER BY ms.id DESC
+      LIMIT ?
+    `).all(safeLimit);
+    return { queue, queue_size: queue.length, scans };
+  }
+
+  // Baca daftar metal_lots dengan join items & nodes (aman, tanpa api_key_hash)
+  listLots() {
+    return this.db.prepare(`
+      SELECT ml.id, ml.item_id, i.judul AS item_judul, i.status AS item_status,
+             ml.berat, ml.smelter_node_id, n.nama AS smelter_nama, ml.status, ml.waktu
+      FROM metal_lots ml
+      JOIN items i ON ml.item_id = i.id
+      LEFT JOIN nodes n ON ml.smelter_node_id = n.id
+      ORDER BY ml.id DESC
+    `).all();
+  }
+
   // ==========================================
   // HELPERS
   // ==========================================

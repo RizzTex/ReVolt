@@ -268,4 +268,50 @@ describe('Tahap 7 — API scan logam, simulator, lot logam', () => {
       { smelter_node_id: 'S_TIDAK_ADA' });
     assert.strictEqual(badSmelter.status, 400, JSON.stringify(badSmelter.body));
   });
+
+  // ---------- 10D-3: GET /api/petugas/scans & GET /api/lots ----------
+  it('10D-3: GET /api/petugas/scans cek role, antrean & riwayat tanpa api_key_hash', async () => {
+    const itemId = makeItem('DAUR_ULANG', 'Cek snapshot scan 10D-3');
+    const enq = await request('POST', '/api/iot/scan', null, scanBody(itemId, 'logam'), { 'x-api-key': DEVICE_KEY });
+    assert.strictEqual(enq.status, 202);
+
+    const noAuth = await request('GET', '/api/petugas/scans', null);
+    assert.strictEqual(noAuth.status, 401);
+
+    const forbid = await request('GET', '/api/petugas/scans', testUsers.pengguna);
+    assert.strictEqual(forbid.status, 403);
+
+    const res = await request('GET', '/api/petugas/scans', testUsers.petugas);
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.ok(Array.isArray(res.body.queue));
+    assert.ok(res.body.queue_size >= 1);
+    assert.ok(Array.isArray(res.body.scans));
+    assert.strictEqual(JSON.stringify(res.body).includes('api_key_hash'), false);
+
+    // Kosongkan antrean agar tidak mempengaruhi test lain
+    await request('POST', '/api/iot/scan/process', testUsers.petugas, { limit: 10 });
+    const afterProc = await request('GET', '/api/petugas/scans', testUsers.admin);
+    assert.strictEqual(afterProc.status, 200);
+    assert.strictEqual(afterProc.body.queue_size, 0);
+    assert.ok(afterProc.body.scans.some((s) => s.item_id === itemId && s.judul === 'Cek snapshot scan 10D-3'));
+  });
+
+  it('10D-3: GET /api/lots cek role, urut terbaru, & tanpa api_key_hash', async () => {
+    const noAuth = await request('GET', '/api/lots', null);
+    assert.strictEqual(noAuth.status, 401);
+
+    const forbid = await request('GET', '/api/lots', testUsers.pengguna);
+    assert.strictEqual(forbid.status, 403);
+
+    const res = await request('GET', '/api/lots', testUsers.petugas);
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.ok(Array.isArray(res.body));
+    assert.ok(res.body.length >= 1);
+    assert.strictEqual(JSON.stringify(res.body).includes('api_key_hash'), false);
+    if (res.body.length >= 2) {
+      assert.ok(res.body[0].id >= res.body[1].id, 'urut terbaru (id DESC)');
+    }
+    assert.ok(res.body[0].item_judul);
+    assert.ok(res.body[0].smelter_node_id);
+  });
 });

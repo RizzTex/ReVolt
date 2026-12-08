@@ -763,12 +763,24 @@ app.post('/api/iot/scan', asyncHandler(async (req, res) => {
   return res.status(202).json(result);
 }));
 
+// GET /api/petugas/scans - antrean scan in-memory & riwayat metal_scans (tanpa api_key_hash)
+// Role: petugas, admin
+app.get('/api/petugas/scans', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  return res.json(scanService.getScansSnapshot(req.query.limit));
+}));
+
 // POST /api/iot/scan/process - dequeue scan FIFO lalu simpan ke metal_scans
 // Role: petugas, admin
 app.post('/api/iot/scan/process', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
   const limit = Number(req.body?.limit) || 1;
   const processed = scanService.processNext(limit);
   return res.json({ processed, sisa_antrean: memory.getQueueScan().size() });
+}));
+
+// GET /api/lots - daftar metal_lots dengan join items & nodes (tanpa api_key_hash)
+// Role: petugas, admin
+app.get('/api/lots', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  return res.json(scanService.listLots());
 }));
 
 // POST /api/lots - petugas buat lot logam dari sisa bodi (barang SCAN_LOGAM)
