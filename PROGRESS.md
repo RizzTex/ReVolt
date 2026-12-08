@@ -18,6 +18,67 @@ Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 | 10.S | Pemulihan kepatuhan struktur data: Tree/Graph tanpa Array/Map/Set sebagai penyimpanan inti; Dijkstra disatukan | `npm test` hijau fail 0/cancelled 0; grep pola terlarang kosong; test policy + kasus tepi; QA PASS | selesai (QA PASS) |
 | 10.0 | Prasyarat dan fondasi frontend (API.md, login, nav, beranda) | `npm test` hijau, `Docs/API.md` lengkap, login 4 role aktif, `/` bebas redirect, UI responsif | selesai |
 | 10A | Halaman publik marketplace (beranda, detail, parts) | Tiga halaman dengan data seed, filter/cari jalan, tombol Beli arahkan ke login | selesai |
+| 10B | Halaman Pengguna (upload, barang saya, jemput, pesanan, notifikasi, dashboard) | Upload + timeline, peringatan B3, undo, responsif 390 px | selesai (QA PASS) |
+| 10C | Peta dan pelacakan armada (pengguna, driver, admin) | Armada bergerak pada data graph nyata, pengguna hanya melihat armadanya, QA independen PASS | selesai (QA PASS) |
+
+## Catatan tahap 10C
+
+Status: **selesai (QA PASS)**. `npm test`: tests 527, suites 100, pass 527, fail 0, cancelled 0, skipped 0.
+(Baseline 10B 506 → +14 tahap 10C + 7 test render map.)
+
+Backend:
+- `src/server.js`: `GET /api/public/graph` (nodes semua + edges `from_id < to_id`, tanpa auth — peta publik butuh edge) dan `GET /api/pengguna/armada` (`verifyToken` + `checkRole(['pengguna'])`).
+- `src/services/pickups.js`: `_fleetTask(fleet, penggunaId?)` (pickup aktif + route_stops, filter kepemilikan opsional), `getUserFleetTrackings(userId)` (hanya fleet_id yang tercatat di pickup milik user), `getFleetPositions`/`getAllFleets` diperluas dengan `node_nama/x/y`, `pickup`, `route_stops`; `getAllPickups` + `titik_nama`.
+- Tidak ada endpoint baru untuk assign/auto-assign: memakai `POST /api/admin/pickups/:id/assign` dan `POST /api/admin/pickups/auto-assign` yang sudah ada.
+
+Frontend:
+- `public/js/map.js`: `GraphMap` — SVG graph dari `/api/public/graph`, label jarak di edge, penanda armada dengan interpolasi `requestAnimationFrame` antar node, polyline rute aktif putus-putus, label `IDLE`/`BERTUGAS` + tujuan; `startPolling(fn, 3000)`.
+- `public/pengguna/lacak.html`: hanya armada penjemput barang user.
+- `public/driver/peta.html`: armada sendiri, kartu tugas, daftar titik singgah.
+- `public/admin/armada.html`: semua armada, tabel, peta, assign per-pickup + tombol auto-assign.
+- `public/js/nav.js`: menu `Lacak Armada` (pengguna), `Peta Rute` (driver), `Armada & Peta` (admin).
+
+Bukti (browser nyata, Chrome, DB QA terpisah `.scratch/qa10c.sqlite`):
+- `npm test` mentah: `.scratch/qa10c-final-npm-test.log` (527/527, fail 0/cancelled 0).
+- Posisi armada t0 `translate(350,200)` → t+4.5s `translate(163.34,217.42)`; status jemput berubah `MENUJU_LOKASI` → `MENUJU_POSKO`.
+- Screenshot: `.scratch/10c-pengguna-armada-t0.png`, `10c-pengguna-armada-t1.png`, `10c-pengguna-full.png`, `10c-driver-full.png`, `10c-driver-tugas.png`, `10c-admin-full.png`, `10c-admin-sebelum-assign.png`.
+- Screenshot fix race: `.scratch/10c-fix-driver-*.png`.
+- QA independen luna: STATUS PASS untuk DoD, auth/ownership, 390 px, dan penutupan blocker race.
+
+Belum terverifikasi:
+- Halaman driver baru diuji dengan satu tugas aktif (kartu tugas + titik singgah tampil); belum diuji dengan lebih dari satu pickup aktif per user.
+- Uji dua role bersamaan (driver & pengguna melihat armada yang sama) hanya dicek lewat posisi terakhir, bukan uji beban.
+
+Temuan non-blocking:
+- `startFleetMovement()` berjalan tiap 3 detik di proses server; pickup bisa selesai (`TIBA_DI_POSKO`) dalam ~20 detik sehingga jendela pengamatan pendek. Untuk demo, reset manual DB atau assign ulang.
+- `test/tahap10c.test.js` memanggil `pickupsService.moveFleetsOneStep()` langsung, tidak menunggu interval.
+- QA ulang luna berjalan lama karena menjalankan `node --test --test-name-pattern` tanpa file (scan seluruh test); dihentikan dan difokuskan ke verifikasi race. Bukti race tertutup: test `test/tahap10c-map-render.test.js` + inspeksi DOM `render([])`/`clear()` (luna) dan screenshot JAX.
+
+
+## Catatan tahap 10B
+
+Status: **selesai (QA PASS)**. `npm test`: tests 506, suites 94, pass 506, fail 0, cancelled 0, skipped 0.
+
+Backend (`src/server.js`, `src/services/items.js`):
+- Endpoint pengguna: dashboard, pickup, cancel, undo, notifikasi; kategori/nodes publik untuk form.
+- Upload B3 diterima (`201`, `is_b3=1`); larangan B3 berlaku pada keputusan TAYANG_JUAL/ANTRE_SERVICE (409).
+- Notifikasi owner untuk `receiveAtPosko` dan `makeDecision`, dalam transaksi yang sama.
+- Undo sesuai SPEC §6.5: validasi sebelum pop; penolakan 409 tanpa mengubah status/stack; `CREATE_PICKUP` DITUGASKAN melepaskan armada (IDLE, fleet_id NULL, route_stops bersih); pop memori setelah commit DB.
+- `getRumahNodes` menyertakan kolom `tipe`.
+
+Frontend (`public/pengguna/`, `public/js/nav.js`):
+- `upload.html`, `barang-saya.html`, `jemput.html`, `pesanan.html`, `notifikasi.html`, dashboard.
+- B3 warning tampil saat kategori B3 dipilih, submit tetap aktif.
+
+Test: `test/tahap10b.test.js` (endpoint, auth/ownership, role 403, LIFO, undo 409/DITUGASKAN, notifikasi).
+
+Bukti:
+- `npm test` mentah: `.scratch/qa10b-final-npm-test.log` (506/506).
+- Browser/screenshot: `.scratch/10b-*-{390,desktop}.png`, `.scratch/qa10b-*-{390,desktop}.png`, termasuk B3.
+- QA independen luna: STATUS PASS, tanpa blocker/non-blocker.
+
+Temuan non-blocking:
+- QA final luna mengklaim screenshot `qa-final-qatest-*.png`, tetapi berkas tidak ditemukan. Bukti visual memakai screenshot browser nyata yang sudah ada. Klaim PASS untuk perilaku API didukung log black-box orkestrator.
 
 ## Catatan tahap 0
 

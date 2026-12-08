@@ -295,7 +295,7 @@ app.post('/api/pengguna/pickups', verifyToken, checkRole(['pengguna']), asyncHan
     const pickup = await itemsService.createPickupRequest(req.user.userId, itemId, titik_node_id);
     res.status(201).json({ message: 'Permintaan jemput dibuat', pickup });
   } catch (e) {
-    const code = e.message === 'Bukan pemilik barang' || e.message === 'Bukan barang antar jemput' ? 403 : 400;
+    const code = e.message === 'Bukan pemilik barang' ? 403 : 400;
     res.status(code).json({ error: e.message });
   }
 }));
@@ -365,6 +365,23 @@ app.get('/api/public/kategori', (req, res) => {
 // GET /api/public/nodes
 app.get('/api/public/nodes', (req, res) => {
   res.json(ItemsService.getRumahNodes(db));
+});
+
+// Public: graph lengkap (nodes + edges) untuk peta SVG
+// GET /api/public/graph
+app.get('/api/public/graph', (req, res) => {
+  const nodes = db.prepare('SELECT id, nama, tipe, region_id, x, y FROM nodes ORDER BY id').all();
+  // Edge tak berarah disimpan berpasangan; kirim sekali saja (from_id < to_id).
+  const edges = db.prepare(
+    'SELECT from_id, to_id, jarak FROM edges WHERE from_id < to_id ORDER BY from_id, to_id'
+  ).all();
+  res.json({ nodes, edges });
+});
+
+// Pengguna: lacak armada yang menjemput barangnya saja (10C)
+// GET /api/pengguna/armada
+app.get('/api/pengguna/armada', verifyToken, checkRole(['pengguna']), (req, res) => {
+  res.json(pickupsService.getUserFleetTrackings(req.user.userId));
 });
 
 // ==========================================

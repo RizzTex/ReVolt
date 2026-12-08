@@ -78,20 +78,34 @@ Branch: `tahap-10-0`
 
 ### Rencana
 - [x] coup: riset endpoint/gaps 10B.
-- [ ] jax: endpoint pengguna (pickups, cancel, undo, notifikasi, dashboard, kategori/nodes) + halaman `public/pengguna/` + nav + test.
-- [ ] luna: QA independen DoD, auth/ownership, browser, mobile, bukti mentah.
-- [ ] andy: `npm test`, PROGRESS.md, laporan SPEC §13 lalu berhenti.
+- [x] jax: endpoint pengguna (pickups, cancel, undo, notifikasi, dashboard, kategori/nodes) + halaman `public/pengguna/` + nav + test.
+- [x] luna: QA independen DoD, auth/ownership, browser, mobile, bukti mentah.
+- [x] andy: `npm test`, PROGRESS.md, laporan SPEC §13 lalu berhenti.
 
 ### DoD
-- Upload dari browser sampai tampil di Barang saya dengan timeline.
-- Peringatan B3 muncul untuk kategori B3.
-- Undo bekerja.
-- Halaman bebas `undefined`/`null`/`[object Object]`/`NaN`; responsif 390 px.
-- `npm test` fail 0/cancelled 0.
+- [x] Upload dari browser sampai tampil di Barang saya dengan timeline.
+- [x] Peringatan B3 muncul untuk kategori B3.
+- [x] Undo bekerja.
+- [x] Halaman bebas `undefined`/`null`/`[object Object]`/`NaN`; responsif 390 px.
+- [x] `npm test` fail 0/cancelled 0.
 
 ### Batas keras
 - Tanpa dependensi baru, framework, 3D, atau endpoint di luar kebutuhan 10B.
 - Tidak commit/push.
 
 ### Status
-IN PROGRESS — implementasi JAX.
+SELESAI — QA PASS (luna). `npm test`: tests 506, pass 506, fail 0, cancelled 0. Undo diperbaiki sesuai SPEC §6.5 (409 setelah diproses; armada dibebaskan). Laporan SPEC §13 disampaikan ke manusia; menunggu persetujuan 10C.
+## Sub-tahap 10C — Peta dan pelacakan armada
+Branch: `tahap-10-0`
+
+### DoD
+- [x] Permintaan jemput sebagai pengguna, assign armada (admin/auto), armada bergerak di tiga halaman sesuai hak.
+- [x] Pengguna hanya melihat armada yang menjemput barangnya.
+- [x] Bukti API posisi dua kali berselang 3 detik + screenshot sebelum/sesudah.
+- [x] `npm test` fail 0/cancelled 0; QA independen PASS.
+
+### Batas keras
+- Tanpa dependensi baru/3D; polling 3 detik; tidak commit/push.
+
+### Status
+SELESAI — QA PASS (luna). `npm test`: tests 527, pass 527, fail 0, cancelled 0. Blocker race peta driver diperbaiki (clear marker/rute + guard stale fetch) dan diverifikasi ulang. Laporan SPEC §13 disampaikan; menunggu persetujuan 10D.

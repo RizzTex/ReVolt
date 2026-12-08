@@ -143,6 +143,11 @@ export class ItemsService {
     return { ...item, photos, history };
   }
 
+  // Private helper: insert notification in same transaction
+  _insertNotification(userId, pesan) {
+    this.db.prepare('INSERT INTO notifications (user_id, pesan) VALUES (?, ?)').run(userId, pesan);
+  }
+
   // ==========================================
   // 4. KONFIRMASI PENERIMAAN DI POSKO (Petugas Posko)
   // POST /api/petugas/barang/:id/terima
@@ -162,6 +167,8 @@ export class ItemsService {
         INSERT INTO activity_log (user_id, aksi, data_sebelum, data_sesudah, item_id, bisa_undo)
         VALUES (?, ?, ?, ?, ?, 1)
       `).run(userId, 'RECEIVE_POSKO', JSON.stringify({ status: item.status }), JSON.stringify({ status: 'DITERIMA_POSKO' }), itemId);
+      // Notifikasi untuk pemilik barang (owner)
+      this._insertNotification(item.owner_id, `Barang "${item.judul}" telah diterima di posko. Status: DITERIMA_POSKO`);
     });
     trx();
 
@@ -320,11 +327,11 @@ export class ItemsService {
       }
     }
 
-    let newStatus;
+    let newStatus, keputusanLabel;
     switch (keputusan) {
-      case 'TAYANG_JUAL': newStatus = 'TAYANG_JUAL'; break;
-      case 'ANTRE_SERVICE': newStatus = 'ANTRE_SERVICE'; break;
-      case 'DAUR_ULANG': newStatus = 'DAUR_ULANG'; break;
+      case 'TAYANG_JUAL': newStatus = 'TAYANG_JUAL'; keputusanLabel = 'ditayangkan untuk dijual'; break;
+      case 'ANTRE_SERVICE': newStatus = 'ANTRE_SERVICE'; keputusanLabel = 'masuk antrean service'; break;
+      case 'DAUR_ULANG': newStatus = 'DAUR_ULANG'; keputusanLabel = 'didaur ulang'; break;
     }
 
     const trx = this.db.transaction(() => {
@@ -340,6 +347,8 @@ export class ItemsService {
         INSERT INTO activity_log (user_id, aksi, data_sebelum, data_sesudah, item_id, bisa_undo)
         VALUES (?, ?, ?, ?, ?, 1)
       `).run(userId, 'DECISION', JSON.stringify({ status: item.status }), JSON.stringify({ status: newStatus, keputusan, harga }), itemId);
+      // Notifikasi untuk pemilik barang (owner), bukan admin pembuat keputusan
+      this._insertNotification(item.owner_id, `Barang "${item.judul}" telah diputuskan: ${keputusanLabel}. Status: ${newStatus}`);
     });
     trx();
 
@@ -440,39 +449,49 @@ export class ItemsService {
     // Untuk user: hanya pemilik barang. Untuk admin: bebas.
     if (!isAdmin && item.owner_id !== userId) throw new Error('Bukan pemilik barang');
 
-    // SPEC 6.5/11: undo ditolak (409) bila barang sudah diproses pihak berikutnya
-    // User undo: hanya untuk aksi UPLOAD_ITEM dan CREATE_PICKUP
-    if (!isAdmin) {
-      const action = this.memory.peekStack(userId);
-      if (!action) throw new Error('Tidak ada aksi yang bisa di-undo');
-      if (action.item_id !== itemId) throw new Error('Aksi terakhir tidak berkaitan dengan barang ini');
+    // Peek dulu: jangan pop sebelum validasi lolos (SPEC 6.5)
+    const action = this.memory.peekStack(userId);
+    if (!action) throw new Error('Tidak ada aksi yang bisa di-undo');
+    if (action.item_id !== itemId) throw new Error('Aksi terakhir tidak berkaitan dengan barang ini');
+
+    const conflict = (msg) => {
+      const err = new Error(msg);
+      err.statusCode = 409;
+      return err;
+    };
+
+    if (isAdmin) {
+      // Admin undo: blok status lanjutan
+      if (['TERJUAL', 'DIPESAN', 'SIAP_DONASI', 'DIDONASIKAN', 'SELESAI'].includes(item.status)) {
+        throw conflict(`Barang sudah diproses (status: ${item.status}), undo ditolak`);
+      }
+    } else {
+      // SPEC 6.5 / PRD FR-06: undo hanya bila barang belum diproses pihak berikutnya
       if (!['UPLOAD_ITEM', 'CREATE_PICKUP'].includes(action.aksi)) {
         throw new Error('Aksi ini tidak bisa di-undo oleh pengguna');
       }
-    }
-
-    // Admin undo: blok status lanjutan
-    if (isAdmin) {
-      if (['TERJUAL', 'DIPESAN', 'SIAP_DONASI', 'DIDONASIKAN', 'SELESAI'].includes(item.status)) {
-        const error = new Error(`Barang sudah diproses (status: ${item.status}), undo ditolak`);
-        error.statusCode = 409;
-        throw error;
+      if (action.aksi === 'UPLOAD_ITEM') {
+        // Hanya boleh saat item masih DIAJUKAN (belum diterima/diproses posko)
+        if (item.status !== 'DIAJUKAN') {
+          throw conflict(`Barang sudah diproses (status: ${item.status}), undo upload ditolak`);
+        }
+      } else {
+        // CREATE_PICKUP: pickup belum diproses driver (MENUNGGU/DITUGASKAN) & item masih MENUNGGU_JEMPUT
+        const p = this.db.prepare('SELECT status FROM pickups WHERE item_id = ?').get(itemId);
+        const undoable = p && ['MENUNGGU', 'DITUGASKAN'].includes(p.status) && item.status === 'MENUNGGU_JEMPUT';
+        if (!undoable) {
+          throw conflict(`Permintaan jemput sudah diproses (pickup: ${p?.status ?? '-'}, item: ${item.status}), undo ditolak`);
+        }
       }
     }
-
-    // Peek dulu: jangan pop sebelum validasi lolos
-    const action = this.memory.peekStack(userId);
-    if (!action) throw new Error('Tidak ada aksi yang bisa di-undo');
-    if (action.item_id !== itemId) {
-      throw new Error('Aksi terakhir tidak berkaitan dengan barang ini');
-    }
-    this.memory.popStack(userId);
 
     // Rollback status di DB
     const prevStatus = action.data_sebelum?.status;
     const newStatus = action.data_sesudah?.status;
-
     const isUpload = action.aksi === 'UPLOAD_ITEM';
+
+    let cancelledPickupId = null;
+    let freedFleetId = null;
 
     const trx = this.db.transaction(() => {
       if (isUpload) {
@@ -489,30 +508,38 @@ export class ItemsService {
       } else if (action.aksi === 'INSPECTION') {
         this.db.prepare('DELETE FROM inspections WHERE item_id = ?').run(itemId);
       } else if (action.aksi === 'CREATE_PICKUP') {
-        // Hapus/batal pickup terkait
-        const pickup = this.db.prepare('SELECT id, status FROM pickups WHERE item_id = ?').get(itemId);
+        // Batalkan pickup terkait (pertahankan baris utk riwayat; UNIQUE item_id)
+        const pickup = this.db.prepare('SELECT id, status, fleet_id FROM pickups WHERE item_id = ?').get(itemId);
         if (pickup) {
-          if (pickup.status === 'MENUNGGU') {
-            this.db.prepare('DELETE FROM pickups WHERE id = ?').run(pickup.id);
-            // Dequeue dari memory queue
-            this.memory.getQueuePickup().removeWhere(e => e.pickup_id === pickup.id);
-          } else {
-            this.db.prepare('UPDATE pickups SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-              .run('DIBATALKAN', pickup.id);
+          cancelledPickupId = pickup.id;
+          // Bebaskan armada bila sudah ditugaskan (jangan biarkan menggantung)
+          if (pickup.fleet_id) {
+            freedFleetId = pickup.fleet_id;
+            this.db.prepare('DELETE FROM route_stops WHERE fleet_id = ?').run(pickup.fleet_id);
+            this.db.prepare("UPDATE fleets SET status = 'IDLE', idle_sejak = CURRENT_TIMESTAMP WHERE id = ?")
+              .run(pickup.fleet_id);
+            this.db.prepare('UPDATE pickups SET fleet_id = NULL WHERE id = ?').run(pickup.id);
           }
+          this.db.prepare('UPDATE pickups SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+            .run('DIBATALKAN', pickup.id);
         }
-      } else if (action.aksi === 'RECEIVE_POSKO') {
-        // Cek pickup status
-      } else if (action.aksi === 'QUEUE_INSPECTION') {
-        // Hapus dari antrean in-memory (sudah di-dequeue saat inspection)
       }
 
       this.db.prepare(`
         INSERT INTO activity_log (user_id, aksi, data_sebelum, data_sesudah, item_id, bisa_undo)
         VALUES (?, ?, ?, ?, ?, 0)
-      `).run(userId, 'UNDO', JSON.stringify({ status: newStatus }), JSON.stringify({ status: prevStatus }), itemId);
+      `).run(userId, 'UNDO', JSON.stringify({ status: newStatus }), JSON.stringify({ status: prevStatus }), isUpload ? null : itemId);
     });
     trx();
+
+    // Setelah commit: ubah memori (SPEC 6.7 write-through; pop hanya bila DB sukses)
+    this.memory.popStack(userId);
+    if (cancelledPickupId !== null) {
+      this.memory.getQueuePickup().removeWhere(e => Number(e.pickup_id) === Number(cancelledPickupId));
+    }
+    if (freedFleetId !== null) {
+      this.memory.getRouteStops(freedFleetId).clear();
+    }
 
     this.memory.addItemHistory(itemId, {
       aksi: 'UNDO',
@@ -658,6 +685,6 @@ export class ItemsService {
   // Public: Nodes tipe rumah (untuk pilih titik jemput)
   // ==========================================
   static getRumahNodes(db) {
-    return db.prepare('SELECT id, nama, region_id, x, y FROM nodes WHERE tipe = ? ORDER BY nama').all('rumah');
+    return db.prepare('SELECT id, nama, tipe, region_id, x, y FROM nodes WHERE tipe = ? ORDER BY nama').all('rumah');
   }
 }

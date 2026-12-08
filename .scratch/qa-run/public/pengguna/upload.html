@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unggah Barang — ReVolt</title>
+  <meta name="description" content="Unggah barang elektronik bekas Anda untuk didaur ulang, dijual kembali, atau diservis.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+  <style>
+    .dropzone.dragover { border-color:#1f7a5a; background:#eef8f3; }
+    .thumb-remove { position:absolute; top:-6px; right:-6px; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-3xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Unggah Barang</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Setorkan barang elektronik bekas Anda. Kami akan menilai dan mengelola dengan bertanggung jawab.</p>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-5 sm:py-8 w-full flex-1">
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat formulir…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat formulir</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <form id="form-upload" class="hidden space-y-5" novalidate>
+      <!-- Foto -->
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <label class="block font-medium text-sm mb-1">Foto barang <span class="text-gray-400 font-normal">(1–5 foto, foto pertama jadi utama)</span></label>
+        <div id="dropzone" class="dropzone border-2 border-dashed border-gray-300 rounded-lg p-6 text-center cursor-pointer hover:border-revolt-600 transition-colors" tabindex="0" role="button" aria-label="Tambah foto">
+          <p class="text-sm text-gray-600">Tarik foto ke sini atau <span class="text-revolt-700 font-medium underline">pilih dari perangkat</span></p>
+          <p class="mt-1 text-xs text-gray-400">JPG/PNG, maks 5 foto.</p>
+          <input id="input-foto" type="file" accept="image/*" multiple class="hidden">
+        </div>
+        <div id="preview" class="mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2"></div>
+        <p id="foto-hint" class="mt-2 text-xs text-gray-500"></p>
+      </section>
+
+      <!-- Judul -->
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <label for="judul" class="block font-medium text-sm mb-1">Judul barang</label>
+        <input id="judul" name="judul" type="text" maxlength="120" required placeholder="Contoh: Laptop bekas merek X" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+      </section>
+
+      <!-- Kategori bertingkat -->
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <label for="kategori" class="block font-medium text-sm mb-1">Kategori</label>
+        <select id="kategori" name="kategori_id" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          <option value="">— Pilih kategori —</option>
+        </select>
+        <p class="mt-1 text-xs text-gray-400">Pilih kategori paling spesifik. Kategori dengan tanda ⊘ tidak kami terima (B3).</p>
+        <div id="b3-warning" class="hidden mt-3 rounded-lg bg-amber-50 border border-amber-300 p-3">
+          <p class="text-sm font-semibold text-amber-800">⚠ Kategori ini termasuk B3 (bahan berbahaya)</p>
+          <p class="mt-1 text-xs text-amber-700">ReVolt tidak menerima barang B3 seperti baterai, lampu bekas, atau limbah berbahaya lain. Barang dengan kategori ini tidak dapat diunggah.</p>
+        </div>
+      </section>
+
+      <!-- Kondisi -->
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <label for="kondisi" class="block font-medium text-sm mb-1">Kondisi barang</label>
+        <select id="kondisi" name="kondisi_pengguna" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          <option value="">— Pilih kondisi —</option>
+          <option value="berfungsi_baik">Berfungsi baik</option>
+          <option value="rusak_ringan">Rusak ringan</option>
+          <option value="tidak_berfungsi">Tidak berfungsi</option>
+        </select>
+      </section>
+
+      <!-- Deskripsi -->
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <label for="deskripsi" class="block font-medium text-sm mb-1">Deskripsi <span class="text-gray-400 font-normal">(opsional)</span></label>
+        <textarea id="deskripsi" name="deskripsi" rows="3" maxlength="1000" placeholder="Ceritakan kondisi, kelengkapan, atau riwayat barang." class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600"></textarea>
+      </section>
+
+      <!-- Cara serah -->
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <p class="font-medium text-sm mb-2">Cara penyerahan</p>
+        <div class="space-y-2">
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="cara_serah" value="antar_sendiri" class="mt-1" checked>
+            <span><span class="text-sm font-medium">Antar sendiri</span><span class="block text-xs text-gray-500">Anda mengantar barang ke posko terdekat.</span></span>
+          </label>
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="cara_serah" value="antar_jemput" class="mt-1">
+            <span><span class="text-sm font-medium">Dijemput</span><span class="block text-xs text-gray-500">Armada kami menjemput ke titik yang Anda pilih.</span></span>
+          </label>
+        </div>
+        <div id="titik-wrap" class="hidden mt-3">
+          <label for="titik" class="block text-sm font-medium mb-1">Titik penjemputan</label>
+          <select id="titik" name="titik_node_id" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+            <option value="">— Pilih titik —</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Pratinjau kartu -->
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <p class="font-medium text-sm mb-2">Pratinjau</p>
+        <div class="flex gap-3">
+          <div id="preview-foto" class="w-20 h-20 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs overflow-hidden shrink-0">No foto</div>
+          <div class="min-w-0">
+            <p id="preview-judul" class="font-medium text-gray-900 break-words">Judul barang</p>
+            <p id="preview-kategori" class="text-xs text-gray-500"></p>
+            <p id="preview-kondisi" class="text-xs text-gray-500"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Aksi -->
+      <div class="flex flex-col sm:flex-row gap-2 sm:justify-end">
+        <a href="/pengguna/barang-saya.html" class="px-4 py-2.5 rounded-lg border border-gray-300 text-sm font-medium text-center hover:bg-gray-50">Batal</a>
+        <button id="btn-submit" type="submit" class="px-5 py-2.5 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700 disabled:opacity-50">Unggah barang</button>
+      </div>
+
+      <div id="submit-result" class="hidden rounded-xl p-4" role="status" aria-live="polite"></div>
+    </form>
+  </main>
+
+  <script type="module">
+    import { get, post } from '/js/api.js';
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+
+    renderNav();
+    if (!requireRole('pengguna')) throw new Error('redirect');
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'), error: $('state-error'), errorMsg: $('error-message'), retry: $('btn-coba-lagi'),
+      form: $('form-upload'),
+      dropzone: $('dropzone'), inputFoto: $('input-foto'), preview: $('preview'), fotoHint: $('foto-hint'),
+      judul: $('judul'), kategori: $('kategori'), b3Warning: $('b3-warning'),
+      kondisi: $('kondisi'), deskripsi: $('deskripsi'),
+      titikWrap: $('titik-wrap'), titik: $('titik'),
+      previewFoto: $('preview-foto'), previewJudul: $('preview-judul'), previewKategori: $('preview-kategori'), previewKondisi: $('preview-kondisi'),
+      submit: $('btn-submit'), result: $('submit-result'),
+    };
+
+    const MAX_FOTO = 5;
+    const KONDISI_LABEL = { berfungsi_baik:'Berfungsi baik', rusak_ringan:'Rusak ringan', tidak_berfungsi:'Tidak berfungsi' };
+
+    let kategoriList = []; // flat array {id,name,parent_id,level,is_b3}
+    let kategoriById = new Map();
+    let files = []; // File[]
+
+    function escapeHtml(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.form.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    // Cek apakah kategori (atau leluhurnya) B3.
+    function isKategoriB3(id) {
+      let cur = Number(id);
+      const seen = new Set();
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        const k = kategoriById.get(cur);
+        if (!k) break;
+        if (Number(k.is_b3) === 1) return true;
+        cur = k.parent_id ? Number(k.parent_id) : null;
+      }
+      return false;
+    }
+
+    function buildKategoriOptions() {
+      // Urutkan berdasar tree (parent dulu). Kelompokkan dengan indentasi level.
+      const sorted = [...kategoriList].sort((a, b) => {
+        if (a.level !== b.level) return a.level - b.level;
+        return a.id - b.id;
+      });
+      els.kategori.innerHTML = '<option value="">— Pilih kategori —</option>' +
+        sorted.map(k => {
+          const indent = '—'.repeat(Math.max(0, k.level - 1));
+          const b3 = Number(k.is_b3) === 1 ? ' ⊘' : '';
+          return `<option value="${k.id}" data-b3="${Number(k.is_b3)}">${indent ? indent + ' ' : ''}${escapeHtml(k.name)}${b3}</option>`;
+        }).join('');
+    }
+
+    function renderPreviewFoto() {
+      if (!files.length) {
+        els.previewFoto.innerHTML = 'No foto';
+        els.previewFoto.classList.add('bg-gray-100');
+        return;
+      }
+      const url = URL.createObjectURL(files[0]);
+      els.previewFoto.innerHTML = `<img src="${url}" alt="Foto utama" class="w-full h-full object-cover">`;
+      els.previewFoto.classList.remove('bg-gray-100');
+    }
+
+    function renderThumbs() {
+      els.preview.innerHTML = files.map((f, i) => {
+        const url = URL.createObjectURL(f);
+        return `<div class="relative">
+          <img src="${url}" alt="Foto ${i+1}" class="w-full h-16 sm:h-20 object-cover rounded-lg border border-gray-200">
+          ${i === 0 ? '<span class="absolute bottom-0 left-0 bg-revolt-700 text-white text-[10px] px-1.5 py-0.5 rounded-br-lg rounded-tl-lg">Utama</span>' : ''}
+          <button type="button" data-idx="${i}" class="thumb-remove w-5 h-5 rounded-full bg-red-600 text-white text-xs flex items-center justify-center shadow" aria-label="Hapus foto ${i+1}">×</button>
+        </div>`;
+      }).join('');
+      els.preview.querySelectorAll('.thumb-remove').forEach(btn => {
+        btn.addEventListener('click', () => {
+          files.splice(Number(btn.dataset.idx), 1);
+          renderThumbs();
+          renderPreviewFoto();
+          els.fotoHint.textContent = files.length + ' foto dipilih.';
+        });
+      });
+      els.fotoHint.textContent = files.length ? files.length + ' foto dipilih.' : '';
+    }
+
+    function tambahFiles(newFiles) {
+      for (const f of newFiles) {
+        if (files.length >= MAX_FOTO) break;
+        if (!f.type.startsWith('image/')) continue;
+        files.push(f);
+      }
+      renderThumbs();
+      renderPreviewFoto();
+    }
+
+    function updateB3() {
+      const id = els.kategori.value;
+      const b3 = id ? isKategoriB3(id) : false;
+      els.b3Warning.classList.toggle('hidden', !b3);
+      els.submit.disabled = b3;
+      updatePreviewKategori();
+    }
+
+    function updatePreviewKategori() {
+      const id = els.kategori.value;
+      const k = id ? kategoriById.get(Number(id)) : null;
+      els.previewKategori.textContent = k ? k.name : '';
+    }
+
+    function updatePreviewKondisi() {
+      els.previewKondisi.textContent = KONDISI_LABEL[els.kondisi.value] || '';
+    }
+
+    function updateTitikWrap() {
+      const val = document.querySelector('input[name="cara_serah"]:checked')?.value;
+      els.titikWrap.classList.toggle('hidden', val !== 'antar_jemput');
+      els.titik.required = val === 'antar_jemput';
+    }
+
+    async function muatMaster() {
+      setTampil('loading');
+      try {
+        const [kats, nodes] = await Promise.all([
+          get('/api/public/kategori'),
+          get('/api/public/nodes'),
+        ]);
+        kategoriList = Array.isArray(kats) ? kats : [];
+        kategoriById = new Map(kategoriList.map(k => [Number(k.id), k]));
+        buildKategoriOptions();
+
+        const ns = Array.isArray(nodes) ? nodes : [];
+        els.titik.innerHTML = '<option value="">— Pilih titik —</option>' +
+          ns.map(n => `<option value="${escapeHtml(n.id)}">${escapeHtml(n.nama || n.id)}</option>`).join('');
+
+        setTampil('ready');
+      } catch (err) {
+        els.errorMsg.textContent = err && err.message ? err.message : 'Terjadi kesalahan. Silakan coba lagi.';
+        setTampil('error');
+      }
+    }
+
+    // Event: foto
+    els.dropzone.addEventListener('click', () => els.inputFoto.click());
+    els.dropzone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); els.inputFoto.click(); } });
+    els.dropzone.addEventListener('dragover', (e) => { e.preventDefault(); els.dropzone.classList.add('dragover'); });
+    els.dropzone.addEventListener('dragleave', () => els.dropzone.classList.remove('dragover'));
+    els.dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      els.dropzone.classList.remove('dragover');
+      tambahFiles(e.dataTransfer.files);
+    });
+    els.inputFoto.addEventListener('change', (e) => { tambahFiles(e.target.files); e.target.value = ''; });
+
+    // Event: field
+    els.judul.addEventListener('input', () => { els.previewJudul.textContent = els.judul.value.trim() || 'Judul barang'; });
+    els.kategori.addEventListener('change', updateB3);
+    els.kondisi.addEventListener('change', updatePreviewKondisi);
+    document.querySelectorAll('input[name="cara_serah"]').forEach(r => r.addEventListener('change', updateTitikWrap));
+
+    // Submit
+    els.form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      els.result.classList.add('hidden');
+
+      // Validasi klien
+      if (!files.length) { return tampilkanHasil('error', 'Minimal 1 foto wajib diunggah.'); }
+      if (!els.judul.value.trim()) { return tampilkanHasil('error', 'Judul barang wajib diisi.'); }
+      if (!els.kategori.value) { return tampilkanHasil('error', 'Kategori wajib dipilih.'); }
+      if (isKategoriB3(els.kategori.value)) { return tampilkanHasil('error', 'Barang B3 tidak dapat diunggah.'); }
+      if (!els.kondisi.value) { return tampilkanHasil('error', 'Kondisi barang wajib dipilih.'); }
+      const caraSerah = document.querySelector('input[name="cara_serah"]:checked')?.value || 'antar_sendiri';
+      if (caraSerah === 'antar_jemput' && !els.titik.value) { return tampilkanHasil('error', 'Pilih titik penjemputan.'); }
+
+      const fd = new FormData();
+      files.forEach(f => fd.append('foto', f));
+      fd.append('judul', els.judul.value.trim());
+      fd.append('kategori_id', els.kategori.value);
+      fd.append('deskripsi', els.deskripsi.value.trim());
+      fd.append('kondisi_pengguna', els.kondisi.value);
+      fd.append('cara_serah', caraSerah);
+      if (caraSerah === 'antar_jemput') fd.append('titik_node_id', els.titik.value);
+
+      els.submit.disabled = true;
+      els.submit.textContent = 'Mengunggah…';
+      try {
+        await post('/api/pengguna/donasi', fd);
+        tampilkanHasil('success', 'Barang berhasil diunggah. Anda akan diarahkan ke Barang Saya…');
+        setTimeout(() => { window.location.href = '/pengguna/barang-saya.html'; }, 1200);
+      } catch (err) {
+        tampilkanHasil('error', err && err.message ? err.message : 'Gagal mengunggah. Silakan coba lagi.');
+        els.submit.disabled = isKategoriB3(els.kategori.value);
+        els.submit.textContent = 'Unggah barang';
+      }
+    });
+
+    function tampilkanHasil(kind, msg) {
+      els.result.className = 'rounded-xl p-4 ' + (kind === 'success' ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-800');
+      els.result.textContent = msg;
+      els.result.classList.remove('hidden');
+      if (kind === 'error') {
+        els.submit.disabled = isKategoriB3(els.kategori.value);
+        els.submit.textContent = 'Unggah barang';
+      }
+      els.result.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    els.retry.addEventListener('click', muatMaster);
+
+    // Init
+    renderPreviewFoto();
+    updateTitikWrap();
+    muatMaster();
+  </script>
+</body>
+</html>

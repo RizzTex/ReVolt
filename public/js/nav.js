@@ -24,16 +24,21 @@ const AVAILABLE_PAGES = {
   // Hanya admin yang punya halaman khusus di 10.0.
   admin: [
     { href: '/lab.html', label: 'Lab Struktur Data', id: 'nav-lab' },
+    { href: '/admin/armada.html', label: 'Armada & Peta', id: 'nav-admin-armada' },
   ],
   // Role lain: menu kosong di 10.0; tampilkan "Segera hadir" sebagai placeholder.
   petugas: [],
-  driver: [],
-  // 10B: halaman pengguna sudah tersedia.
+  // 10C: halaman peta rute untuk driver.
+  driver: [
+    { href: '/driver/peta.html', label: 'Peta Rute', id: 'nav-driver-peta' },
+  ],
+  // 10B: halaman pengguna sudah tersedia. 10C: tambah lacak armada.
   pengguna: [
     { href: '/pengguna/dashboard.html', label: 'Dashboard', id: 'nav-pg-dashboard' },
     { href: '/pengguna/upload.html', label: 'Unggah Barang', id: 'nav-pg-upload' },
     { href: '/pengguna/barang-saya.html', label: 'Barang Saya', id: 'nav-pg-barang' },
     { href: '/pengguna/jemput.html', label: 'Jemput', id: 'nav-pg-jemput' },
+    { href: '/pengguna/lacak.html', label: 'Lacak Armada', id: 'nav-pg-lacak' },
     { href: '/pengguna/pesanan.html', label: 'Pesanan Saya', id: 'nav-pg-pesanan' },
     { href: '/pengguna/notifikasi.html', label: 'Notifikasi', id: 'nav-pg-notif' },
   ],

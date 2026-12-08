@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pesanan Saya — ReVolt</title>
+  <meta name="description" content="Pantau pesanan barang dan komponen Anda di ReVolt.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-3xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Pesanan Saya</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Pantau status pesanan, posisi antrean, dan batas pembayaran.</p>
+    </div>
+  </header>
+
+  <main class="max-w-3xl mx-auto px-4 py-5 sm:py-8 w-full flex-1">
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat pesanan…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat pesanan</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-empty" class="hidden py-14 text-center">
+      <div class="mx-auto w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-3xl" aria-hidden="true">🧾</div>
+      <p class="mt-3 font-semibold text-gray-800">Belum ada pesanan</p>
+      <p class="mt-1 text-sm text-gray-500">Anda belum memesan barang atau komponen apa pun.</p>
+      <a href="/parts.html" class="mt-4 inline-block px-5 py-2.5 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700">Jelajahi komponen</a>
+    </div>
+
+    <section id="state-ready" class="hidden" aria-label="Daftar pesanan">
+      <div id="orders-list" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { get } from '/js/api.js';
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+
+    renderNav();
+    if (!requireRole('pengguna')) throw new Error('redirect');
+
+    const STATUS_LABEL = {
+      MENUNGGU: 'Menunggu konfirmasi', MENUNGGU_BAYAR: 'Menunggu pembayaran', DIBAYAR: 'Dibayar',
+      DISERAHKAN: 'Diserahkan', SELESAI: 'Selesai', DIBATALKAN: 'Dibatalkan', EXPIRED: 'Kedaluwarsa',
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'), error: $('state-error'), errorMsg: $('error-message'), retry: $('btn-coba-lagi'),
+      empty: $('state-empty'), ready: $('state-ready'), list: $('orders-list'),
+    };
+
+    function escapeHtml(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.empty.classList.toggle('hidden', mode !== 'empty');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    function badge(text, cls) {
+      return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}">${escapeHtml(text)}</span>`;
+    }
+
+    function formatWaktu(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      return d.toLocaleDateString('id-ID', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+    }
+
+    function statusBadge(s) {
+      let cls = 'bg-gray-100 text-gray-700';
+      if (['MENUNGGU','MENUNGGU_BAYAR'].includes(s)) cls = 'bg-blue-100 text-blue-800';
+      else if (s === 'DIBAYAR') cls = 'bg-green-100 text-green-800';
+      else if (s === 'DISERAHKAN') cls = 'bg-indigo-100 text-indigo-800';
+      else if (s === 'SELESAI') cls = 'bg-emerald-100 text-emerald-800';
+      else if (s === 'DIBATALKAN') cls = 'bg-red-100 text-red-800';
+      else if (s === 'EXPIRED') cls = 'bg-gray-200 text-gray-600';
+      return badge(STATUS_LABEL[s] || s, cls);
+    }
+
+    function orderCard(o) {
+      const judul = o.jenis === 'item'
+        ? (o.item_judul || 'Barang')
+        : (o.component_nama || 'Komponen');
+      const jenisLabel = o.jenis === 'item' ? 'Barang' : 'Komponen';
+      const posisiInfo = Number.isFinite(Number(o.posisi_antrean)) && o.posisi_antrean !== null && o.status === 'MENUNGGU'
+        ? `<p class="mt-1 text-sm text-revolt-700 font-medium">Posisi antrean: #${o.posisi_antrean}</p>` : '';
+      const batasInfo = o.status === 'MENUNGGU_BAYAR' && o.batas_bayar
+        ? `<p class="mt-1 text-sm text-amber-700 font-medium">Batas bayar: ${formatWaktu(o.batas_bayar)}</p>` : '';
+      const harga = Number.isFinite(Number(o.harga)) && Number(o.harga) > 0
+        ? `<p class="mt-1 text-base font-bold text-gray-900">Rp ${Number(o.harga).toLocaleString('id-ID')}</p>` : '';
+
+      return `
+        <article class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-sm font-medium text-gray-900 line-clamp-1">${escapeHtml(judul)}</h3>
+              <p class="text-xs text-gray-500">${jenisLabel} • Pesanan #${o.id}</p>
+            </div>
+            ${statusBadge(o.status)}
+          </div>
+          ${harga}
+          ${posisiInfo}
+          ${batasInfo}
+          <p class="mt-2 text-[11px] text-gray-400">Dipesan: ${formatWaktu(o.waktu)}</p>
+        </article>`;
+    }
+
+    async function muat() {
+      setTampil('loading');
+      try {
+        const orders = await get('/api/orders/my');
+        if (!orders || !orders.length) {
+          setTampil('empty');
+          return;
+        }
+        els.list.innerHTML = orders.map(orderCard).join('');
+        setTampil('ready');
+      } catch (err) {
+        els.errorMsg.textContent = err && err.message ? err.message : 'Terjadi kesalahan. Silakan coba lagi.';
+        setTampil('error');
+      }
+    }
+
+    els.retry.addEventListener('click', muat);
+    muat();
+  </script>
+</body>
+</html>

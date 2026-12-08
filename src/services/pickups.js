@@ -213,11 +213,72 @@ class PickupsService {
     return results;
   }
 
-  // Get fleet positions for driver (Tahap 4)
+  // ==========================================
+  // Helper 10C: ambil tugas aktif + route_stops untuk satu armada.
+  // penggunaId opsional -> batasi pickup ke milik pengguna tsb (anti-bocor).
+  // ==========================================
+  _fleetTask(fleet, penggunaId = null) {
+    const ownerFilter = penggunaId != null ? 'AND p.pengguna_id = ?' : '';
+    const args = penggunaId != null ? [fleet.id, penggunaId] : [fleet.id];
+
+    const pickup = this.db.prepare(`
+      SELECT p.*, i.judul as item_judul, u.name as pengguna_nama,
+             tn.nama as tujuan_nama, tn.x as tujuan_x, tn.y as tujuan_y
+      FROM pickups p
+      JOIN items i ON p.item_id = i.id
+      JOIN users u ON p.pengguna_id = u.id
+      JOIN nodes tn ON p.titik_node_id = tn.id
+      WHERE p.fleet_id = ? AND p.status NOT IN ('DIBATALKAN', 'TIBA_DI_POSKO') ${ownerFilter}
+      ORDER BY p.waktu DESC
+      LIMIT 1
+    `).get(...args);
+
+    let routeStops = [];
+    if (pickup) {
+      routeStops = this.db.prepare(`
+        SELECT rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y
+        FROM route_stops rs
+        JOIN nodes n ON rs.node_id = n.id
+        WHERE rs.fleet_id = ? AND rs.pickup_id = ?
+        ORDER BY rs.urutan ASC
+      `).all(fleet.id, pickup.id);
+    }
+
+    return {
+      id: fleet.id,
+      nama: fleet.nama,
+      plat: fleet.plat,
+      status: fleet.status,
+      node_id: fleet.node_id,
+      driver_id: fleet.driver_id,
+      idle_sejak: fleet.idle_sejak,
+      node_nama: fleet.node_nama ?? null,
+      x: fleet.x ?? null,
+      y: fleet.y ?? null,
+      pickup: pickup ? {
+        id: pickup.id,
+        item_id: pickup.item_id,
+        item_judul: pickup.item_judul,
+        pengguna_id: pickup.pengguna_id,
+        pengguna_nama: pickup.pengguna_nama,
+        titik_node_id: pickup.titik_node_id,
+        tujuan_nama: pickup.tujuan_nama,
+        status: pickup.status,
+      } : null,
+      route_stops: routeStops,
+    };
+  }
+
+  // Get fleet positions for driver (Tahap 4 + 10C: node coords, pickup, route)
   getFleetPositions(driverId) {
-    const fleet = this.db.prepare('SELECT * FROM fleets WHERE driver_id = ?').get(driverId);
+    const fleet = this.db.prepare(`
+      SELECT f.*, n.nama as node_nama, n.x, n.y
+      FROM fleets f
+      JOIN nodes n ON f.node_id = n.id
+      WHERE f.driver_id = ?
+    `).get(driverId);
     if (!fleet) return null;
-    
+
     const positions = this.db.prepare(`
       SELECT fp.*, n.nama as node_nama, n.x, n.y
       FROM fleet_positions fp
@@ -226,7 +287,9 @@ class PickupsService {
       ORDER BY fp.waktu DESC
       LIMIT 20
     `).all(fleet.id);
-    
+
+    const task = this._fleetTask(fleet);
+
     return {
       fleet: {
         id: fleet.id,
@@ -234,26 +297,54 @@ class PickupsService {
         plat: fleet.plat,
         status: fleet.status,
         node_id: fleet.node_id,
+        node_nama: fleet.node_nama,
+        x: fleet.x,
+        y: fleet.y,
       },
       current_position: positions[0] || null,
       history: positions,
+      pickup: task.pickup,
+      route_stops: task.route_stops,
     };
   }
 
-  // List semua armada (admin)
+  // List semua armada (admin) + posisi & tugas aktif (10C)
   getAllFleets() {
-    const fleets = this.db.prepare('SELECT * FROM fleets ORDER BY id').all();
-    return {
-      fleets: fleets.map(f => ({
-        id: f.id,
-        nama: f.nama,
-        plat: f.plat,
-        status: f.status,
-        node_id: f.node_id,
-        driver_id: f.driver_id,
-        idle_sejak: f.idle_sejak,
-      })),
-    };
+    const fleets = this.db.prepare(`
+      SELECT f.*, n.nama as node_nama, n.x, n.y
+      FROM fleets f
+      JOIN nodes n ON f.node_id = n.id
+      ORDER BY f.id
+    `).all();
+    return { fleets: fleets.map(f => this._fleetTask(f)) };
+  }
+
+  // ==========================================
+  // 10C: Lacak armada milik pengguna.
+  // Hanya armada yang ditugaskan ke pickup milik pengguna ini.
+  // ==========================================
+  getUserFleetTrackings(userId) {
+    const rows = this.db.prepare(`
+      SELECT DISTINCT fleet_id
+      FROM pickups
+      WHERE pengguna_id = ?
+        AND fleet_id IS NOT NULL
+        AND status NOT IN ('DIBATALKAN', 'TIBA_DI_POSKO')
+    `).all(userId);
+
+    const fleets = [];
+    for (const row of rows) {
+      const fleet = this.db.prepare(`
+        SELECT f.*, n.nama as node_nama, n.x, n.y
+        FROM fleets f
+        JOIN nodes n ON f.node_id = n.id
+        WHERE f.id = ?
+      `).get(row.fleet_id);
+      if (!fleet) continue;
+      const task = this._fleetTask(fleet, userId);
+      if (task.pickup) fleets.push(task);
+    }
+    return { fleets };
   }
 
   // ==========================================
@@ -423,11 +514,13 @@ class PickupsService {
   // ==========================================
   getAllPickups() {
     return this.db.prepare(`
-      SELECT p.*, i.judul as item_judul, u.name as pengguna_nama, f.nama as fleet_nama, f.plat
+      SELECT p.*, i.judul as item_judul, u.name as pengguna_nama, f.nama as fleet_nama, f.plat,
+             n.nama as titik_nama
       FROM pickups p
       JOIN items i ON p.item_id = i.id
       JOIN users u ON p.pengguna_id = u.id
       LEFT JOIN fleets f ON p.fleet_id = f.id
+      LEFT JOIN nodes n ON p.titik_node_id = n.id
       ORDER BY p.waktu DESC
     `).all();
   }

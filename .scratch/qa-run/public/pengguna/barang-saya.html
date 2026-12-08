@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Barang Saya — ReVolt</title>
+  <meta name="description" content="Daftar barang yang Anda unggah ke ReVolt beserta timeline statusnya.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+  <style>
+    .timeline-item::before {
+      content: '';
+      position: absolute;
+      left: 8px;
+      top: 22px;
+      bottom: -14px;
+      width: 2px;
+      background: #e5e7eb;
+    }
+    .timeline-item:last-child::before { display: none; }
+    .timeline-dot { position: relative; z-index: 1; }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Barang Saya</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Semua barang yang Anda unggah. Klik untuk lihat timeline status.</p>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8 w-full flex-1">
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat daftar barang…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat barang</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-empty" class="hidden py-14 text-center">
+      <div class="mx-auto w-16 h-16 rounded-full bg-gray-100 flex items-center justify-center text-3xl" aria-hidden="true">📦</div>
+      <p class="mt-3 font-semibold text-gray-800">Belum ada barang yang diunggah</p>
+      <p class="mt-1 text-sm text-gray-500">Mulai dengan mengunggah barang elektronik bekas Anda.</p>
+      <a href="/pengguna/upload.html" class="mt-4 inline-block px-5 py-2.5 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700">Unggah barang pertama</a>
+    </div>
+
+    <section id="state-ready" class="hidden" aria-label="Daftar barang">
+      <div class="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 shadow-sm" id="items-list"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { get } from '/js/api.js';
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+
+    renderNav();
+    if (!requireRole('pengguna')) throw new Error('redirect');
+
+    const STATUS_LABEL = {
+      DIAJUKAN: 'Diajukan', MENUNGGU_JEMPUT: 'Menunggu jemput', DITERIMA_POSKO: 'Diterima di posko',
+      ANTRE_PENGECEKAN: 'Antre pengecekan', MENUNGGU_KEPUTUSAN: 'Menunggu keputusan',
+      TAYANG_JUAL: 'Tayang jual', DIPESAN: 'Dipesan', TERJUAL: 'Terjual',
+      ANTRE_SERVICE: 'Antre service', DISERAHKAN: 'Diserahkan ke petugas', SELESAI: 'Selesai',
+      DAUR_ULANG: 'Daur ulang', DIBONGKAR: 'Dibongkar', KOMPONEN_TERSEDIA: 'Komponen tersedia',
+      SCAN_LOGAM: 'Scan logam', LOT_LOGAM: 'Lot logam', DIKIRIM_SMELTER: 'Dikirim ke smelter',
+      RESIDU: 'Residu', SIAP_DONASI: 'Siap donasi', DIDONASIKAN: 'Didonasikan',
+    };
+
+    const PROGRAM_LABEL = {
+      jual: 'Dijual', service: 'Service', daur_ulang: 'Daur ulang', donasi: 'Donasi',
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'), error: $('state-error'), errorMsg: $('error-message'), retry: $('btn-coba-lagi'),
+      empty: $('state-empty'), ready: $('state-ready'), list: $('items-list'),
+    };
+
+    function escapeHtml(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function badge(text, kelas) {
+      return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${kelas}">${escapeHtml(text)}</span>`;
+    }
+
+    function statusBadge(s) {
+      const lbl = STATUS_LABEL[s] || s;
+      let cls = 'bg-gray-100 text-gray-700';
+      if (['DIAJUKAN','MENUNGGU_JEMPUT','DITERIMA_POSKO','ANTRE_PENGECEKAN','MENUNGGU_KEPUTUSAN'].includes(s)) cls = 'bg-blue-100 text-blue-800';
+      else if (['TAYANG_JUAL','DIPESAN'].includes(s)) cls = 'bg-green-100 text-green-800';
+      else if (s === 'TERJUAL') cls = 'bg-emerald-100 text-emerald-800';
+      else if (['ANTRE_SERVICE','DISERAHKAN','SELESAI'].includes(s)) cls = 'bg-purple-100 text-purple-800';
+      else if (['DAUR_ULANG','DIBONGKAR','KOMPONEN_TERSEDIA','SCAN_LOGAM','LOT_LOGAM','DIKIRIM_SMELTER','RESIDU'].includes(s)) cls = 'bg-amber-100 text-amber-800';
+      else if (['SIAP_DONASI','DIDONASIKAN'].includes(s)) cls = 'bg-teal-100 text-teal-800';
+      return badge(lbl, cls);
+    }
+
+    function formatWaktu(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      return d.toLocaleDateString('id-ID', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+    }
+
+    function timelineHtml(history) {
+      if (!history || !history.length) return '<p class="text-xs text-gray-400 italic">Belum ada riwayat.</p>';
+      return history.map((h, i) => {
+        const lbl = h.aksi || 'AKSI';
+        const status = h.data?.status || '';
+        const extra = status ? ` → ${escapeHtml(STATUS_LABEL[status] || status)}` : '';
+        const waktu = formatWaktu(h.waktu);
+        return `
+          <div class="timeline-item flex gap-2 pb-3 sm:pb-4">
+            <div class="timeline-dot flex-shrink-0 w-4 h-4 rounded-full bg-revolt-600 border-2 border-white shadow-sm"></div>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium text-gray-900">${escapeHtml(lbl)}${extra}</p>
+              <p class="text-[11px] text-gray-400">${waktu}</p>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function itemCard(item) {
+      const foto = item.foto_utama ? `<img src="${escapeHtml(item.foto_utama)}" alt="" class="w-20 h-20 object-cover rounded-lg">`
+        : '<div class="w-20 h-20 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs">No foto</div>';
+      const timeline = item.history || [];
+      const expanded = false;
+      return `
+        <article class="p-4 hover:bg-gray-50 transition-colors" data-id="${item.id}">
+          <div class="flex gap-3 sm:gap-4">
+            <div class="flex-shrink-0">${foto}</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="text-sm font-medium text-gray-900 line-clamp-1">${escapeHtml(item.judul || 'Barang tanpa judul')}</h3>
+                ${statusBadge(item.status)}
+              </div>
+              <div class="mt-1 flex flex-wrap gap-1 text-xs">
+                ${badge(item.kategori_name || 'Kategori tidak diketahui', 'bg-gray-100 text-gray-700')}
+                ${badge(item.cara_serah === 'antar_jemput' ? 'Dijemput' : 'Antar sendiri', 'bg-gray-100 text-gray-700')}
+              </div>
+              <p class="mt-2 text-xs text-gray-500">ID: ${item.id} • Diunggah: ${formatWaktu(item.created_at)}</p>
+
+              <!-- Timeline (collapsed by default) -->
+              <details class="mt-3 group" data-details>
+                <summary class="cursor-pointer flex items-center gap-1 text-sm text-revolt-700 hover:text-revolt-800 font-medium select-none">
+                  <svg class="w-4 h-4 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                  Timeline status
+                </summary>
+                <div class="mt-2 ml-3">
+                  ${timelineHtml(timeline)}
+                </div>
+                <!-- Undo button (show only if user has undoable action) -->
+                <div class="mt-2" id="undo-${item.id}"></div>
+              </details>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.empty.classList.toggle('hidden', mode !== 'empty');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    function renderUndoBtn(item) {
+      const wrap = document.getElementById(`undo-${item.id}`);
+      if (!wrap) return;
+      // Cek: apakah aksi terakhir user adalah UPLOAD_ITEM atau CREATE_PICKUP?
+      // Endpoint akan validasi, tampilkan tombol biarkan server tolak bila tidak memenuhi syarat.
+      wrap.innerHTML = `
+        <button type="button" class="undo-btn px-3 py-1.5 text-xs font-medium text-amber-800 bg-amber-100 rounded hover:bg-amber-200 transition" data-id="${item.id}" aria-label="Batalkan aksi terakhir pada ${item.judul}">
+          Batalkan aksi terakhir
+        </button>
+      `;
+      wrap.querySelector('.undo-btn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const id = btn.dataset.id;
+        btn.disabled = true;
+        btn.textContent = 'Membatalkan…';
+        try {
+          const { put } = await import('/js/api.js');
+          await put(`/api/pengguna/barang/${id}/undo`);
+          btn.textContent = 'Dibatalkan ✓';
+          setTimeout(muat, 800);
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = 'Batalkan aksi terakhir';
+          alert(err && err.message ? err.message : 'Gagal membatalkan aksi.');
+        }
+      });
+    }
+
+    async function muat() {
+      setTampil('loading');
+      try {
+        const items = await get('/api/pengguna/donasi');
+        if (!items || !items.length) {
+          setTampil('empty');
+          return;
+        }
+        // Fetch history untuk tiap item (paralel)
+        const withHistory = await Promise.all(items.map(async (it) => {
+          try {
+            const detail = await get(`/api/items/${it.id}`);
+            return { ...it, history: detail.history || [] };
+          } catch {
+            return { ...it, history: [] };
+          }
+        }));
+        els.list.innerHTML = withHistory.map(itemCard).join('');
+        withHistory.forEach(renderUndoBtn);
+        setTampil('ready');
+      } catch (err) {
+        els.errorMsg.textContent = err && err.message ? err.message : 'Terjadi kesalahan. Silakan coba lagi.';
+        setTampil('error');
+      }
+    }
+
+    els.retry.addEventListener('click', muat);
+    muat();
+  </script>
+</body>
+</html>
