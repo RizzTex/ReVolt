@@ -9,6 +9,7 @@ node_modules/
 .envgit push -u origin revolt-beserta-database --force
 .env.local
 .env.*.local
+.env
 .hermes
 .hermes/workspace
 .hermes/
