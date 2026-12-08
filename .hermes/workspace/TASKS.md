@@ -118,32 +118,32 @@ Urutan wajib: `10D-1` → `bash scripts/gate.sh` → `git commit -m "10D-1"` →
 Setelah tiap sub-tahap jalankan `bash scripts/gate.sh`; gagal/kondisi berhenti → tulis `.scratch/BLOCKED.md` dan berhenti.
 
 ### 10D-1 — Posko: konfirmasi, antrean cek, form cek (+foto tambahan)
-- [ ] Endpoint terverifikasi sebelum pakai: GET `/api/petugas/barang?status=...` (DITERIMA_POSKO/ANTRE_PENGECEKAN).
-- [ ] `receiveAtPosko` menerima `antar_sendiri` status `DIAJUKAN`/`DIANTAR_SENDIRI`; transisi `DITERIMA_POSKO`; notifikasi + activity_log + history.
-- [ ] `test/tahap3.test.js:222-235` boleh diperbarui (persetujuan manusia poin 1) agar menguji penolakan status salah yang sah (mis. TAYANG_JUAL), tetap satu test bermakna.
-- [ ] `POST /api/petugas/inspeksi` menerima multipart `foto` tambahan (multer) dan/atau array path JSON; simpan ke `inspections.foto_tambahan`.
-- [ ] Halaman `public/petugas/konfirmasi.html`, `pengecekan.html`, `form-cek.html`: loading/kosong/galat, mobile 390 px, tanpa teks `undefined`.
+- [x] Endpoint terverifikasi sebelum pakai: GET `/api/petugas/barang?status=...` (DITERIMA_POSKO/ANTRE_PENGECEKAN).
+- [x] `receiveAtPosko` menerima `antar_sendiri` status `DIAJUKAN`/`DIANTAR_SENDIRI`; transisi `DITERIMA_POSKO`; notifikasi + activity_log + history.
+- [x] `test/tahap3.test.js:222-235` boleh diperbarui (persetujuan manusia poin 1) agar menguji penolakan status salah yang sah (mis. TAYANG_JUAL), tetap satu test bermakna.
+- [x] `POST /api/petugas/inspeksi` menerima multipart `foto` tambahan (multer) dan/atau array path JSON; simpan ke `inspections.foto_tambahan`.
+- [x] Halaman `public/petugas/konfirmasi.html`, `pengecekan.html`, `form-cek.html`: loading/kosong/galat, mobile 390 px, tanpa teks `undefined`.
 
 ### 10D-2 — Posko: service + bongkar komponen
-- [ ] Halaman `public/petugas/service.html` dan `bongkar.html` (tambah/ubah/hapus/cari).
-- [ ] `DELETE /api/components/:id` role `['petugas','admin']`.
-- [ ] Pencarian komponen di frontend; jangan ubah kontrak `GET /api/items/:id/components`.
+- [x] Halaman `public/petugas/service.html` dan `bongkar.html` (tambah/ubah/hapus/cari).
+- [x] `DELETE /api/components/:id` role `['petugas','admin']`.
+- [x] Pencarian komponen di frontend; jangan ubah kontrak `GET /api/items/:id/components`.
 
 ### 10D-3 — Posko: simulator scan + lot logam
-- [ ] Halaman `public/petugas/scan-simulator.html` dan `lot.html`.
-- [ ] Endpoint baca `GET /api/petugas/scans` dan `GET /api/lots`.
-- [ ] Tidak ada API key IoT di `public/`; respons tidak memuat `api_key_hash`.
+- [x] Halaman `public/petugas/scan-simulator.html` dan `lot.html`.
+- [x] Endpoint baca `GET /api/petugas/scans` dan `GET /api/lots`.
+- [x] Tidak ada API key IoT di `public/`; respons tidak memuat `api_key_hash`.
 
 ### 10D-4 — Driver: tugas, titik singgah, status
-- [ ] Halaman `public/driver/tugas.html`, `titik-singgah.html`, `status.html`.
-- [ ] `POST /api/driver/route-stops`, `DELETE /api/driver/route-stops/:id`.
-- [ ] Hanya driver pemilik armada; perubahan DB + `SinglyLinkedList` dalam satu transaksi; tanpa ubah skema.
-- [ ] Unit test route-stops: normal, kosong, satu elemen, elemen terakhir, role salah.
+- [x] Halaman `public/driver/tugas.html`, `titik-singgah.html`, `status.html`.
+- [x] `POST /api/driver/route-stops`, `DELETE /api/driver/route-stops/:id`.
+- [x] Hanya driver pemilik armada; perubahan DB + `SinglyLinkedList` dalam satu transaksi; tanpa ubah skema.
+- [x] Unit test route-stops: normal, kosong, satu elemen, elemen terakhir, role salah.
 
 ### Penutup
-- [ ] Update `public/js/nav.js` (petugas + driver) dan `Docs/API.md`.
-- [ ] Bukti mentah: npm test, git status, git diff --stat, curl, screenshot 1280 & 390 di `.scratch/`.
-- [ ] Laporan SPEC §13 lalu berhenti (jangan tambah sub-tahap).
+- [x] Update `public/js/nav.js` (petugas + driver) dan `Docs/API.md`.
+- [x] Bukti mentah: npm test, git status, git diff --stat, curl, screenshot 1280 & 390 di `.scratch/`.
+- [x] Laporan SPEC §13 lalu berhenti (jangan tambah sub-tahap).
 
 ### Status batch
-DIKERJAKAN — prasyarat terpenuhi: `scripts/gate.sh` dibuat (izin manusia poin 2), konflik test 4.2 diizinkan diperbarui (poin 1). Catatan: implementasi 10D-1..10D-4 belum ada; checkbox direset agar sesuai kondisi nyata.
+SELESAI — batch dieksekusi berurutan. Gate: 538/538, 540/540, 544/544, 544/544, final 544/544. Commit: 5bb578f (10D-1), 06cee70 (10D-2), a81c406 (10D-3), 038a1cc (10D-4), 7eae222 (nav/API). Bukti: `.scratch/qa-10d-summary.json`, `.scratch/screens-10d-auth/` (22 screenshot 1280/390), `.scratch/gate-10D-*.log`. Runtime route-stops dan semua halaman HTTP 200; tidak ada `api_key_hash` di public/endpoint. Menunggu persetujuan tahap berikutnya.
