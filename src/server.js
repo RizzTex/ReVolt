@@ -679,11 +679,25 @@ app.put('/api/components/:id', verifyToken, checkRole(['petugas', 'admin']), asy
   res.json(result);
 }));
 
-// DELETE /api/components/:id - Admin/hapus komponen
-// Role: admin
-app.delete('/api/components/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+// DELETE /api/components/:id - Petugas/Admin hapus komponen
+// Role: petugas, admin
+app.delete('/api/components/:id', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
   const result = serviceService.deleteComponent(req.user.userId, Number(req.params.id));
   return res.json(result);
+}));
+
+// GET /api/petugas/service-queue - Daftar barang ANTRE_SERVICE
+// Role: petugas, admin
+app.get('/api/petugas/service-queue', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  const items = itemsService.getItemsForInspection('ANTRE_SERVICE');
+  return res.json(items);
+}));
+
+// GET /api/petugas/daur-ulang - Daftar barang DAUR_ULANG untuk bongkar komponen
+// Role: petugas, admin
+app.get('/api/petugas/daur-ulang', verifyToken, checkRole(['petugas', 'admin']), asyncHandler(async (req, res) => {
+  const items = itemsService.getItemsForInspection('DAUR_ULANG');
+  return res.json(items);
 }));
 
 // GET /api/parts - List parts for sale (TAYANG_PART status)

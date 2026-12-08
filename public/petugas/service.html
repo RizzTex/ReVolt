@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service &amp; Daur Ulang — ReVolt</title>
+  <meta name="description" content="Catat langkah perbaikan barang ANTRE_SERVICE dan pilih barang DAUR_ULANG untuk dibongkar.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold">Service &amp; Daur Ulang</h1>
+          <p class="mt-1 text-revolt-100 text-sm">Catat langkah perbaikan barang antrean service atau pilih barang daur ulang untuk bongkar komponen.</p>
+        </div>
+        <a href="/petugas/bongkar.html" class="px-3 py-2 rounded-lg bg-revolt-800 hover:bg-revolt-600 text-white text-xs sm:text-sm font-medium">Bongkar Komponen →</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap gap-2" role="tablist" aria-label="Filter antrean">
+        <button type="button" data-tab="service" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-revolt-600 text-white">Antre Service</button>
+        <button type="button" data-tab="daur" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">Daur Ulang</button>
+      </div>
+      <button id="btn-refresh" type="button" class="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50">Muat ulang</button>
+    </section>
+
+    <p id="action-msg" role="status" aria-live="polite" class="hidden text-xs rounded-lg px-3 py-2"></p>
+
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat daftar barang…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat daftar barang</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-empty" class="hidden bg-white border border-gray-200 rounded-xl p-8 text-center">
+      <p class="font-semibold text-gray-800">Belum ada barang pada daftar ini</p>
+      <p class="mt-1 text-sm text-gray-500">Periksa tab lain atau tunggu keputusan admin.</p>
+    </div>
+
+    <section id="state-ready" class="hidden space-y-5" aria-label="Daftar barang">
+      <div id="items-list" class="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 shadow-sm"></div>
+    </section>
+
+    <section id="service-panel" class="hidden bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm space-y-4" aria-label="Detail service job">
+      <div class="flex flex-wrap items-start justify-between gap-2 border-b border-gray-100 pb-3">
+        <div class="min-w-0">
+          <h2 id="panel-title" class="text-base font-bold text-gray-900 truncate">Detail Service</h2>
+          <p id="panel-meta" class="text-xs text-gray-600 mt-0.5"></p>
+        </div>
+        <button id="btn-close-panel" type="button" class="px-2.5 py-1 rounded-lg border border-gray-300 text-xs text-gray-700 hover:bg-gray-50">Tutup</button>
+      </div>
+
+      <div class="space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-600">Riwayat Langkah</h3>
+          <button id="btn-undo" type="button" class="hidden px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100">Undo langkah terakhir</button>
+        </div>
+        <ol id="steps-list" class="space-y-2 text-sm"></ol>
+        <p id="steps-empty" class="hidden text-xs text-gray-500">Belum ada langkah service tercatat.</p>
+      </div>
+
+      <form id="form-step" class="pt-3 border-t border-gray-100 space-y-3">
+        <div>
+          <label for="input-langkah" class="block text-xs font-medium text-gray-700 mb-1">Langkah perbaikan</label>
+          <input id="input-langkah" type="text" required placeholder="Contoh: Ganti kapasitor power supply" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="flex-1 min-w-[160px]">
+            <label for="input-hasil" class="block text-xs font-medium text-gray-700 mb-1">Hasil langkah</label>
+            <select id="input-hasil" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-revolt-600">
+              <option value="lanjut">Lanjut (masih diperbaiki)</option>
+              <option value="berhasil">Berhasil (lanjut ke keputusan admin)</option>
+              <option value="gagal">Gagal (pindah ke daur ulang)</option>
+            </select>
+          </div>
+          <button id="btn-submit-step" type="submit" class="px-4 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700">Simpan Langkah</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, post, put } from '/js/api.js';
+
+    renderNav();
+    if (!requireRole(['petugas', 'admin'])) throw new Error('redirect');
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'),
+      error: $('state-error'),
+      errorMsg: $('error-message'),
+      retry: $('btn-coba-lagi'),
+      empty: $('state-empty'),
+      ready: $('state-ready'),
+      list: $('items-list'),
+      refresh: $('btn-refresh'),
+      actionMsg: $('action-msg'),
+      panel: $('service-panel'),
+      panelTitle: $('panel-title'),
+      panelMeta: $('panel-meta'),
+      closePanel: $('btn-close-panel'),
+      stepsList: $('steps-list'),
+      stepsEmpty: $('steps-empty'),
+      btnUndo: $('btn-undo'),
+      formStep: $('form-step'),
+      inputLangkah: $('input-langkah'),
+      inputHasil: $('input-hasil'),
+      btnSubmitStep: $('btn-submit-step'),
+    };
+
+    let activeTab = 'service';
+    let currentItems = [];
+    let selectedItem = null;
+
+    function esc(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.empty.classList.toggle('hidden', mode !== 'empty');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    function showActionMsg(kind, text) {
+      els.actionMsg.className = 'text-xs rounded-lg px-3 py-2 ' + (kind === 'ok'
+        ? 'bg-green-50 border border-green-200 text-green-800'
+        : 'bg-red-50 border border-red-200 text-red-800');
+      els.actionMsg.textContent = text;
+      els.actionMsg.classList.remove('hidden');
+    }
+
+    function badgeStatus(s) {
+      if (s === 'ANTRE_SERVICE') {
+        return '<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-blue-100 text-blue-800">Antre Service</span>';
+      }
+      if (s === 'DAUR_ULANG') {
+        return '<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-amber-100 text-amber-800">Daur Ulang</span>';
+      }
+      return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-gray-100 text-gray-700">${esc(s || '-')}</span>`;
+    }
+
+    function renderList(items) {
+      currentItems = Array.isArray(items) ? items : [];
+      if (currentItems.length === 0) {
+        setTampil('empty');
+        return;
+      }
+      els.list.innerHTML = currentItems.map((item) => {
+        const id = Number(item.id) || 0;
+        const judul = esc(item.judul || 'Barang tanpa judul');
+        const kategori = esc(item.kategori_name || 'Kategori');
+        const kondisi = esc(item.kondisi_pengguna || '-');
+        const foto = item.foto_utama
+          ? `<img src="${esc(item.foto_utama)}" alt="" class="w-16 h-16 object-cover rounded-lg flex-shrink-0">`
+          : '<div class="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-[11px] flex-shrink-0">No foto</div>';
+
+        const aksi = item.status === 'ANTRE_SERVICE'
+          ? `<button type="button" data-open-service="${id}" class="px-3 py-1.5 rounded-lg bg-revolt-600 text-white text-xs font-medium hover:bg-revolt-700">Proses Service</button>`
+          : `<a href="/petugas/bongkar.html?id=${id}" class="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-medium hover:bg-amber-700">Bongkar Komponen →</a>`;
+
+        return `
+          <article class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex gap-3 min-w-0">
+              ${foto}
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-sm font-semibold text-gray-900 truncate">${judul}</h2>
+                  ${badgeStatus(item.status)}
+                </div>
+                <p class="mt-1 text-xs text-gray-600">ID #${id} • ${kategori} • Kondisi: ${kondisi}</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 flex-shrink-0">${aksi}</div>
+          </article>
+        `;
+      }).join('');
+      setTampil('ready');
+    }
+
+    function parseSteps(job) {
+      if (!job || !job.langkah) return [];
+      if (Array.isArray(job.langkah)) return job.langkah;
+      try {
+        const parsed = JSON.parse(job.langkah);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function renderJob(job) {
+      const steps = parseSteps(job);
+      if (steps.length === 0) {
+        els.stepsList.innerHTML = '';
+        els.stepsEmpty.classList.remove('hidden');
+      } else {
+        els.stepsEmpty.classList.add('hidden');
+        els.stepsList.innerHTML = steps.map((st, idx) => {
+          const waktu = st.waktu ? new Date(st.waktu).toLocaleString('id-ID') : '-';
+          const hasil = st.hasil || 'lanjut';
+          const cls = hasil === 'berhasil'
+            ? 'bg-green-100 text-green-800'
+            : hasil === 'gagal'
+              ? 'bg-red-100 text-red-800'
+              : 'bg-gray-100 text-gray-700';
+          return `
+            <li class="p-2.5 rounded-lg bg-gray-50 border border-gray-100 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-gray-800 font-medium">${idx + 1}. ${esc(st.langkah || '-')}</span>
+              <span class="flex items-center gap-2 text-xs">
+                <span class="rounded-full px-2 py-0.5 font-medium ${cls}">${esc(hasil)}</span>
+                <span class="text-gray-500">${esc(waktu)}</span>
+              </span>
+            </li>
+          `;
+        }).join('');
+      }
+      const canUndo = steps.length > 0 && (!job || !job.hasil);
+      els.btnUndo.classList.toggle('hidden', !canUndo);
+    }
+
+    async function openServicePanel(item) {
+      selectedItem = item;
+      els.panelTitle.textContent = `Service #${Number(item.id) || 0} — ${item.judul || 'Barang'}`;
+      els.panelMeta.textContent = `${item.kategori_name || 'Kategori'} • Status: ${item.status || '-'}`;
+      els.panel.classList.remove('hidden');
+      els.stepsList.innerHTML = '<li class="text-xs text-gray-500">Memuat riwayat service…</li>';
+      els.stepsEmpty.classList.add('hidden');
+      els.btnUndo.classList.add('hidden');
+
+      try {
+        const job = await get(`/api/items/${Number(item.id)}/service`);
+        renderJob(job);
+      } catch (err) {
+        if (err && /not found|404/i.test(err.message || '')) {
+          renderJob(null);
+        } else {
+          renderJob(null);
+          showActionMsg('err', err && err.message ? err.message : 'Gagal memuat detail service.');
+        }
+      }
+    }
+
+    async function muat() {
+      setTampil('loading');
+      try {
+        const url = activeTab === 'service' ? '/api/petugas/service-queue' : '/api/petugas/daur-ulang';
+        const data = await get(url);
+        renderList(data);
+      } catch (err) {
+        els.errorMsg.textContent = err && err.message ? err.message : 'Gagal memuat data.';
+        setTampil('error');
+      }
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          const active = b === btn;
+          b.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium ' +
+            (active ? 'bg-revolt-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200');
+        });
+        els.panel.classList.add('hidden');
+        selectedItem = null;
+        muat();
+      });
+    });
+
+    els.list.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-open-service]');
+      if (!btn) return;
+      const id = Number(btn.dataset.openService);
+      const item = currentItems.find((it) => Number(it.id) === id);
+      if (item) openServicePanel(item);
+    });
+
+    els.closePanel.addEventListener('click', () => {
+      els.panel.classList.add('hidden');
+      selectedItem = null;
+    });
+
+    els.formStep.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!selectedItem) return;
+      const langkah = els.inputLangkah.value.trim();
+      const hasil = els.inputHasil.value;
+      if (!langkah) {
+        showActionMsg('err', 'Langkah perbaikan wajib diisi.');
+        return;
+      }
+      els.btnSubmitStep.disabled = true;
+      els.btnSubmitStep.textContent = 'Menyimpan…';
+      try {
+        const job = await post(`/api/items/${Number(selectedItem.id)}/service`, { langkah, hasil });
+        els.inputLangkah.value = '';
+        renderJob(job);
+        if (hasil === 'berhasil' || hasil === 'gagal') {
+          showActionMsg('ok', `Service barang #${Number(selectedItem.id)} selesai dengan hasil: ${hasil}.`);
+          els.panel.classList.add('hidden');
+          selectedItem = null;
+          await muat();
+        } else {
+          showActionMsg('ok', 'Langkah service berhasil dicatat.');
+        }
+      } catch (err) {
+        showActionMsg('err', err && err.message ? err.message : 'Gagal menyimpan langkah service.');
+      } finally {
+        els.btnSubmitStep.disabled = false;
+        els.btnSubmitStep.textContent = 'Simpan Langkah';
+      }
+    });
+
+    els.btnUndo.addEventListener('click', async () => {
+      if (!selectedItem) return;
+      els.btnUndo.disabled = true;
+      try {
+        const job = await put(`/api/items/${Number(selectedItem.id)}/service/undo`, {});
+        renderJob(job);
+        showActionMsg('ok', 'Langkah service terakhir berhasil dibatalkan (undo).');
+      } catch (err) {
+        showActionMsg('err', err && err.message ? err.message : 'Gagal undo langkah service.');
+      } finally {
+        els.btnUndo.disabled = false;
+      }
+    });
+
+    els.refresh.addEventListener('click', muat);
+    els.retry.addEventListener('click', muat);
+    muat();
+  </script>
+</body>
+</html>

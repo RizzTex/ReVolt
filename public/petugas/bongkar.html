@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bongkar Komponen — ReVolt</title>
+  <meta name="description" content="Catat, ubah, cari, dan hapus komponen hasil bongkar barang daur ulang.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold">Bongkar Komponen</h1>
+          <p class="mt-1 text-revolt-100 text-sm">Pilih barang DAUR_ULANG dan kelola komponen hasil bongkarnya.</p>
+        </div>
+        <a href="/petugas/service.html" class="px-3 py-2 rounded-lg bg-revolt-800 hover:bg-revolt-600 text-white text-xs sm:text-sm font-medium">← Service &amp; Daur Ulang</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3">
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="flex-1 min-w-[200px]">
+          <label for="select-item" class="block text-xs font-medium text-gray-700 mb-1">Pilih Barang DAUR_ULANG</label>
+          <select id="select-item" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-revolt-600">
+            <option value="">Memuat daftar…</option>
+          </select>
+        </div>
+        <button id="btn-refresh" type="button" class="px-3 py-2 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50">Muat ulang</button>
+      </div>
+      <p id="action-msg" role="status" aria-live="polite" class="hidden text-xs rounded-lg px-3 py-2"></p>
+    </section>
+
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat data bongkar…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-empty" class="hidden bg-white border border-gray-200 rounded-xl p-8 text-center">
+      <p class="font-semibold text-gray-800">Belum ada barang DAUR_ULANG</p>
+      <p class="mt-1 text-sm text-gray-500">Barang akan muncul di sini setelah diputuskan daur ulang atau gagal service.</p>
+    </div>
+
+    <section id="state-ready" class="hidden space-y-5" aria-label="Kelola komponen">
+      <form id="form-add" class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-gray-900">Tambah Komponen Baru</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="add-nama" class="block text-xs font-medium text-gray-700 mb-1">Nama Komponen</label>
+            <input id="add-nama" type="text" required placeholder="Contoh: Kumparan tembaga" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          </div>
+          <div>
+            <label for="add-kondisi" class="block text-xs font-medium text-gray-700 mb-1">Kondisi</label>
+            <select id="add-kondisi" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-revolt-600">
+              <option value="layak">Layak</option>
+              <option value="tidak_layak">Tidak layak</option>
+            </select>
+          </div>
+          <div>
+            <label for="add-berat" class="block text-xs font-medium text-gray-700 mb-1">Berat (kg)</label>
+            <input id="add-berat" type="number" step="0.01" min="0" placeholder="0.5" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button id="btn-add" type="submit" class="px-4 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700">Tambah Komponen</button>
+        </div>
+      </form>
+
+      <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-gray-900">Daftar Komponen</h2>
+          <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+            <input id="search-comp" type="search" placeholder="Cari nama komponen…" class="flex-1 sm:w-56 rounded-lg border border-gray-300 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-revolt-600">
+            <select id="filter-status" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-revolt-600">
+              <option value="">Semua status</option>
+              <option value="MENUNGGU_KEPUTUSAN">Menunggu Keputusan</option>
+              <option value="TAYANG_PART">Tayang Part</option>
+              <option value="TERJUAL">Terjual</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="comp-empty" class="hidden py-6 text-center text-sm text-gray-500">Belum ada komponen yang cocok.</div>
+        <div id="comp-list" class="divide-y divide-gray-100"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole, currentRole } from '/js/auth.js';
+    import { get, post, put, del } from '/js/api.js';
+
+    renderNav();
+    if (!requireRole(['petugas', 'admin'])) throw new Error('redirect');
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      selectItem: $('select-item'),
+      refresh: $('btn-refresh'),
+      actionMsg: $('action-msg'),
+      loading: $('state-loading'),
+      error: $('state-error'),
+      errorMsg: $('error-message'),
+      retry: $('btn-coba-lagi'),
+      empty: $('state-empty'),
+      ready: $('state-ready'),
+      formAdd: $('form-add'),
+      addNama: $('add-nama'),
+      addKondisi: $('add-kondisi'),
+      addBerat: $('add-berat'),
+      btnAdd: $('btn-add'),
+      searchComp: $('search-comp'),
+      filterStatus: $('filter-status'),
+      compEmpty: $('comp-empty'),
+      compList: $('comp-list'),
+    };
+
+    const STATUS_BADGE = {
+      MENUNGGU_KEPUTUSAN: 'bg-amber-100 text-amber-800',
+      TAYANG_PART: 'bg-green-100 text-green-800',
+      TERJUAL: 'bg-gray-200 text-gray-700',
+    };
+
+    let items = [];
+    let selectedId = null;
+    let components = [];
+
+    function esc(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.empty.classList.toggle('hidden', mode !== 'empty');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    function showActionMsg(kind, text) {
+      els.actionMsg.className = 'text-xs rounded-lg px-3 py-2 ' + (kind === 'ok'
+        ? 'bg-green-50 border border-green-200 text-green-800'
+        : 'bg-red-50 border border-red-200 text-red-800');
+      els.actionMsg.textContent = text;
+      els.actionMsg.classList.remove('hidden');
+    }
+
+    function formatRupiah(n) {
+      const val = Number(n);
+      if (!Number.isFinite(val)) return 'Rp 0';
+      return 'Rp ' + val.toLocaleString('id-ID');
+    }
+
+    function renderComponents() {
+      const q = els.searchComp.value.trim().toLowerCase();
+      const st = els.filterStatus.value;
+      const filtered = components.filter((c) => {
+        const matchName = !q || String(c.nama || '').toLowerCase().includes(q);
+        const matchStatus = !st || c.status === st;
+        return matchName && matchStatus;
+      });
+
+      if (filtered.length === 0) {
+        els.compList.innerHTML = '';
+        els.compEmpty.classList.remove('hidden');
+        return;
+      }
+      els.compEmpty.classList.add('hidden');
+      const isAdmin = currentRole() === 'admin';
+
+      els.compList.innerHTML = filtered.map((c) => {
+        const id = Number(c.id) || 0;
+        const nama = esc(c.nama || '-');
+        const kondisi = c.kondisi || 'layak';
+        const berat = c.berat != null && Number.isFinite(Number(c.berat)) ? Number(c.berat) : '';
+        const harga = c.harga != null && Number.isFinite(Number(c.harga)) ? Number(c.harga) : 0;
+        const status = c.status || 'MENUNGGU_KEPUTUSAN';
+        const badgeCls = STATUS_BADGE[status] || 'bg-gray-100 text-gray-700';
+        const canDelete = status === 'MENUNGGU_KEPUTUSAN';
+
+        return `
+          <article class="py-3 space-y-2" data-comp-id="${id}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm font-semibold text-gray-900">${nama}</span>
+                  <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeCls}">${esc(status)}</span>
+                </div>
+                <p class="text-xs text-gray-600 mt-0.5">ID #${id} • Kondisi: ${esc(kondisi)} • Berat: ${berat !== '' ? berat + ' kg' : '-'} • Harga: ${formatRupiah(harga)}</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" data-action="toggle-edit" data-id="${id}" class="px-2.5 py-1 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50">Ubah</button>
+                ${canDelete ? `<button type="button" data-action="hapus" data-id="${id}" class="px-2.5 py-1 rounded-lg border border-red-300 text-xs font-medium text-red-700 hover:bg-red-50">Hapus</button>` : ''}
+              </div>
+            </div>
+            <form class="edit-form hidden bg-gray-50 border border-gray-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 gap-2" data-id="${id}">
+              <div>
+                <label class="block text-[11px] text-gray-600 mb-0.5">Nama</label>
+                <input name="nama" type="text" value="${nama}" required class="w-full rounded border border-gray-300 px-2.5 py-1.5 text-xs bg-white">
+              </div>
+              <div>
+                <label class="block text-[11px] text-gray-600 mb-0.5">Kondisi</label>
+                <select name="kondisi" class="w-full rounded border border-gray-300 px-2.5 py-1.5 text-xs bg-white">
+                  <option value="layak" ${kondisi === 'layak' ? 'selected' : ''}>layak</option>
+                  <option value="tidak_layak" ${kondisi === 'tidak_layak' ? 'selected' : ''}>tidak_layak</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-gray-600 mb-0.5">Berat (kg)</label>
+                <input name="berat" type="number" step="0.01" min="0" value="${berat}" class="w-full rounded border border-gray-300 px-2.5 py-1.5 text-xs bg-white">
+              </div>
+              <div>
+                <label class="block text-[11px] text-gray-600 mb-0.5">Harga (Rp)</label>
+                <input name="harga" type="number" min="0" value="${harga}" class="w-full rounded border border-gray-300 px-2.5 py-1.5 text-xs bg-white">
+              </div>
+              ${isAdmin ? `
+              <div class="sm:col-span-2">
+                <label class="block text-[11px] text-gray-600 mb-0.5">Status</label>
+                <select name="status" class="w-full rounded border border-gray-300 px-2.5 py-1.5 text-xs bg-white">
+                  <option value="MENUNGGU_KEPUTUSAN" ${status === 'MENUNGGU_KEPUTUSAN' ? 'selected' : ''}>MENUNGGU_KEPUTUSAN</option>
+                  <option value="TAYANG_PART" ${status === 'TAYANG_PART' ? 'selected' : ''}>TAYANG_PART</option>
+                  <option value="TERJUAL" ${status === 'TERJUAL' ? 'selected' : ''}>TERJUAL</option>
+                </select>
+              </div>` : ''}
+              <div class="sm:col-span-2 flex justify-end gap-2 pt-1">
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-revolt-600 text-white text-xs font-medium hover:bg-revolt-700">Simpan Perubahan</button>
+              </div>
+            </form>
+          </article>
+        `;
+      }).join('');
+    }
+
+    async function loadComponents(itemId) {
+      if (!itemId) return;
+      try {
+        const list = await get(`/api/items/${itemId}/components`);
+        components = Array.isArray(list) ? list : [];
+        renderComponents();
+      } catch (err) {
+        showActionMsg('err', err && err.message ? err.message : 'Gagal memuat komponen.');
+      }
+    }
+
+    async function muat() {
+      setTampil('loading');
+      try {
+        const data = await get('/api/petugas/daur-ulang');
+        items = Array.isArray(data) ? data : [];
+        if (items.length === 0) {
+          els.selectItem.innerHTML = '<option value="">Tidak ada barang DAUR_ULANG</option>';
+          setTampil('empty');
+          return;
+        }
+        const queryId = Number(new URLSearchParams(window.location.search).get('id'));
+        if (!selectedId || !items.some((it) => Number(it.id) === selectedId)) {
+          selectedId = items.some((it) => Number(it.id) === queryId) ? queryId : Number(items[0].id);
+        }
+        els.selectItem.innerHTML = items.map((it) => {
+          const id = Number(it.id) || 0;
+          const sel = id === selectedId ? 'selected' : '';
+          return `<option value="${id}" ${sel}>#${id} — ${esc(it.judul || 'Barang')} (${esc(it.kategori_name || 'Kategori')})</option>`;
+        }).join('');
+
+        await loadComponents(selectedId);
+        setTampil('ready');
+      } catch (err) {
+        els.errorMsg.textContent = err && err.message ? err.message : 'Gagal memuat data.';
+        setTampil('error');
+      }
+    }
+
+    els.selectItem.addEventListener('change', async () => {
+      selectedId = Number(els.selectItem.value) || null;
+      if (selectedId) await loadComponents(selectedId);
+    });
+
+    els.formAdd.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!selectedId) return;
+      const nama = els.addNama.value.trim();
+      const kondisi = els.addKondisi.value;
+      const beratVal = els.addBerat.value.trim();
+      const berat = beratVal === '' ? undefined : Number(beratVal);
+      if (!nama) {
+        showActionMsg('err', 'Nama komponen wajib diisi.');
+        return;
+      }
+      els.btnAdd.disabled = true;
+      els.btnAdd.textContent = 'Menyimpan…';
+      try {
+        await post(`/api/items/${selectedId}/components`, { nama, kondisi, berat });
+        els.addNama.value = '';
+        els.addBerat.value = '';
+        showActionMsg('ok', `Komponen "${nama}" berhasil ditambahkan.`);
+        await loadComponents(selectedId);
+      } catch (err) {
+        showActionMsg('err', err && err.message ? err.message : 'Gagal menambah komponen.');
+      } finally {
+        els.btnAdd.disabled = false;
+        els.btnAdd.textContent = 'Tambah Komponen';
+      }
+    });
+
+    els.compList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const action = btn.dataset.action;
+      if (!id) return;
+
+      if (action === 'toggle-edit') {
+        const card = btn.closest('article');
+        const form = card ? card.querySelector('.edit-form') : null;
+        if (form) form.classList.toggle('hidden');
+      } else if (action === 'hapus') {
+        btn.disabled = true;
+        try {
+          await del(`/api/components/${id}`);
+          showActionMsg('ok', `Komponen #${id} berhasil dihapus.`);
+          await loadComponents(selectedId);
+        } catch (err) {
+          showActionMsg('err', err && err.message ? err.message : 'Gagal menghapus komponen.');
+          btn.disabled = false;
+        }
+      }
+    });
+
+    els.compList.addEventListener('submit', async (e) => {
+      const form = e.target.closest('form.edit-form');
+      if (!form) return;
+      e.preventDefault();
+      const id = Number(form.dataset.id);
+      const fd = new FormData(form);
+      const payload = {
+        nama: String(fd.get('nama') || '').trim(),
+        kondisi: String(fd.get('kondisi') || 'layak'),
+      };
+      const beratRaw = String(fd.get('berat') || '').trim();
+      if (beratRaw !== '') payload.berat = Number(beratRaw);
+      const hargaRaw = String(fd.get('harga') || '').trim();
+      if (hargaRaw !== '') payload.harga = Number(hargaRaw);
+      if (fd.has('status')) payload.status = String(fd.get('status'));
+
+      try {
+        await put(`/api/components/${id}`, payload);
+        showActionMsg('ok', `Komponen #${id} berhasil diperbarui.`);
+        await loadComponents(selectedId);
+      } catch (err) {
+        showActionMsg('err', err && err.message ? err.message : 'Gagal memperbarui komponen.');
+      }
+    });
+
+    els.searchComp.addEventListener('input', renderComponents);
+    els.filterStatus.addEventListener('change', renderComponents);
+    els.refresh.addEventListener('click', muat);
+    els.retry.addEventListener('click', muat);
+    muat();
+  </script>
+</body>
+</html>

@@ -338,4 +338,43 @@ describe('Tahap 6 — Service, bongkar komponen, halaman part', () => {
     assert.ok(list.size() >= 1);
     assert.ok(list.search((c) => c.nama === 'Kumparan tembaga'));
   });
+
+  it('10D-2: petugas bisa DELETE component MENUNGGU_KEPUTUSAN; pengguna ditolak 403', async () => {
+    const daur = await makeItemThroughInspection(
+      testUsers.pengguna, testUsers.petugas, testUsers.admin,
+      'Peralatan Rumah', 'Item hapus petugas 10D-2', db.prepare('SELECT id FROM users WHERE email = ?').get('pengguna1@revolt.test').id
+    );
+    await request('POST', `/api/admin/barang/${daur}/keputusan`, testUsers.admin, {
+      keputusan: 'DAUR_ULANG', harga: 0,
+    });
+    const add = await request('POST', `/api/items/${daur}/components`, testUsers.petugas, {
+      nama: 'Kabel power', kondisi: 'layak', berat: 0.1,
+    });
+    assert.strictEqual(add.status, 201);
+    const compId = add.body.id;
+
+    const rUser = await request('DELETE', `/api/components/${compId}`, testUsers.pengguna);
+    assert.strictEqual(rUser.status, 403);
+
+    const rPetugas = await request('DELETE', `/api/components/${compId}`, testUsers.petugas);
+    assert.strictEqual(rPetugas.status, 200, JSON.stringify(rPetugas.body));
+    assert.strictEqual(rPetugas.body.deleted, true);
+  });
+
+  it('10D-2: GET /api/petugas/service-queue & /api/petugas/daur-ulang role check dan status filter', async () => {
+    const rSvcUser = await request('GET', '/api/petugas/service-queue', testUsers.pengguna);
+    assert.strictEqual(rSvcUser.status, 403);
+    const rDaurUser = await request('GET', '/api/petugas/daur-ulang', testUsers.pengguna);
+    assert.strictEqual(rDaurUser.status, 403);
+
+    const rSvcPetugas = await request('GET', '/api/petugas/service-queue', testUsers.petugas);
+    assert.strictEqual(rSvcPetugas.status, 200);
+    assert.ok(Array.isArray(rSvcPetugas.body));
+    assert.ok(rSvcPetugas.body.every((it) => it.status === 'ANTRE_SERVICE'));
+
+    const rDaurAdmin = await request('GET', '/api/petugas/daur-ulang', testUsers.admin);
+    assert.strictEqual(rDaurAdmin.status, 200);
+    assert.ok(Array.isArray(rDaurAdmin.body));
+    assert.ok(rDaurAdmin.body.every((it) => it.status === 'DAUR_ULANG'));
+  });
 });
