@@ -292,6 +292,29 @@ app.put('/api/admin/barang/:id/undo', verifyToken, checkRole(['admin']), asyncHa
   }
 }));
 
+// Admin: daftar semua item (opsional ?status=... atau ?tayang=jual)
+app.get('/api/admin/items', verifyToken, checkRole(['admin']), (req, res) => {
+  const { status, tayang } = req.query;
+  let where = '';
+  const params = [];
+  if (tayang === 'jual') {
+    where = "WHERE i.status = 'TAYANG_JUAL'";
+  } else if (status) {
+    where = 'WHERE i.status = ?';
+    params.push(status);
+  }
+  const rows = db.prepare(`
+    SELECT i.*, c.name as kategori_nama, u.name as pengguna_nama,
+           (SELECT url_foto FROM item_photos WHERE item_id = i.id AND urutan = 0) as foto_utama
+    FROM items i
+    JOIN trees_kategori c ON i.kategori_id = c.id
+    JOIN users u ON i.owner_id = u.id
+    ${where}
+    ORDER BY i.updated_at DESC
+  `).all(...params);
+  res.json(rows);
+});
+
 // ==========================================
 // TAHAP 10B: ROUTES PENGGUNA
 // ==========================================
@@ -604,6 +627,266 @@ app.get('/api/admin/fleets', verifyToken, checkRole(['admin']), asyncHandler(asy
   res.json(pickupsService.getAllFleets());
 }));
 
+// Admin: daftar semua pesanan (dengan join judul item/part & nama pembeli)
+app.get('/api/admin/orders', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const orders = salesService.getSalesOrders(req.user.userId, true);
+  const enriched = [];
+  for (const o of orders) {
+    const item = o.item_id ? db.prepare('SELECT judul, harga FROM items WHERE id = ?').get(o.item_id) : null;
+    const comp = o.component_id ? db.prepare('SELECT nama, harga FROM components WHERE id = ?').get(o.component_id) : null;
+    const buyerId = o.buyer_id || o.pembeli_id;
+    const buyer = buyerId ? db.prepare('SELECT name, email FROM users WHERE id = ?').get(buyerId) : null;
+    enriched.push({
+      ...o,
+      item_judul: item?.judul || comp?.nama || null,
+      harga: item?.harga ?? comp?.harga ?? null,
+      buyer_name: buyer?.name || null,
+      buyer_email: buyer?.email || null,
+    });
+  }
+  res.json(enriched);
+}));
+
+// Admin: daftar pengguna (tanpa password_hash)
+app.get('/api/admin/users', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const users = db.prepare('SELECT id, name, email, role, sub_tugas, created_at FROM users ORDER BY id').all();
+  res.json(users);
+}));
+
+// Admin: ubah role pengguna
+app.put('/api/admin/users/:id/role', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const targetId = Number(req.params.id);
+  const { role } = req.body || {};
+  const validRoles = ['pengguna', 'petugas', 'driver', 'admin'];
+  if (!validRoles.includes(role)) {
+    return res.status(400).json({ error: 'Role tidak valid' });
+  }
+  if (targetId === req.user.userId) {
+    return res.status(409).json({ error: 'Tidak bisa mengubah role sendiri' });
+  }
+  const user = db.prepare('SELECT id, role FROM users WHERE id = ?').get(targetId);
+  if (!user) {
+    return res.status(404).json({ error: 'Pengguna tidak ditemukan' });
+  }
+  db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, targetId);
+  res.json({ message: 'Role diperbarui', user: { id: targetId, role } });
+}));
+
+// ==========================================
+// MASTER DATA ADMIN (Kategori, Nodes, Partners)
+// ==========================================
+
+// Kategori: list (tree flat)
+app.get('/api/admin/kategori', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const rows = db.prepare('SELECT id, name, parent_id, level, is_b3 FROM trees_kategori ORDER BY level, id').all();
+  res.json(rows);
+}));
+
+// Kategori: create
+app.post('/api/admin/kategori', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const { name, parent_id, is_b3 } = req.body;
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Nama kategori wajib diisi' });
+  }
+  const pid = parent_id ? Number(parent_id) : null;
+  if (pid) {
+    const parent = db.prepare('SELECT * FROM trees_kategori WHERE id = ?').get(pid);
+    if (!parent) return res.status(400).json({ error: 'Parent kategori tidak ditemukan' });
+  }
+  const level = pid ? (db.prepare('SELECT level FROM trees_kategori WHERE id = ?').get(pid).level + 1) : 0;
+  const info = db.prepare('INSERT INTO trees_kategori (name, parent_id, level, is_b3) VALUES (?, ?, ?, ?)')
+    .run(name.trim(), pid, level, is_b3 ? 1 : 0);
+  const newId = info.lastInsertRowid;
+  // Reload memory tree
+  memory.trees.kategori = new (await import('./structures/tree.js')).Tree();
+  memory._loadTreesKategori();
+  res.status(201).json({ id: newId, name: name.trim(), parent_id: pid, level, is_b3: is_b3 ? 1 : 0 });
+}));
+
+// Kategori: update
+app.put('/api/admin/kategori/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const { name, parent_id, is_b3 } = req.body;
+  const existing = db.prepare('SELECT * FROM trees_kategori WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Kategori tidak ditemukan' });
+  if (name !== undefined) {
+    if (!name.trim()) return res.status(400).json({ error: 'Nama tidak boleh kosong' });
+    db.prepare('UPDATE trees_kategori SET name = ? WHERE id = ?').run(name.trim(), id);
+  }
+  if (parent_id !== undefined) {
+    const pid = parent_id ? Number(parent_id) : null;
+    if (pid) {
+      if (pid === id) return res.status(400).json({ error: 'Tidak bisa jadi parent diri sendiri' });
+      // Cek siklus: parent tidak boleh di subtree ini
+      const checkCycle = db.prepare('WITH RECURSIVE subtree(id) AS (SELECT ? UNION ALL SELECT t.id FROM trees_kategori t JOIN subtree s ON t.parent_id = s.id) SELECT id FROM subtree').all(id);
+      if (checkCycle.some(r => r.id === pid)) return res.status(400).json({ error: 'Parent tidak boleh di subtree kategori ini' });
+      const parent = db.prepare('SELECT * FROM trees_kategori WHERE id = ?').get(pid);
+      if (!parent) return res.status(400).json({ error: 'Parent kategori tidak ditemukan' });
+    }
+    const level = pid ? (db.prepare('SELECT level FROM trees_kategori WHERE id = ?').get(pid).level + 1) : 0;
+    // Update level untuk subtree ini
+    const updateLevel = (nodeId, newLevel) => {
+      db.prepare('UPDATE trees_kategori SET level = ? WHERE id = ?').run(newLevel, nodeId);
+      const children = db.prepare('SELECT id FROM trees_kategori WHERE parent_id = ?').all(nodeId);
+      for (const c of children) updateLevel(c.id, newLevel + 1);
+    };
+    db.prepare('UPDATE trees_kategori SET parent_id = ?, level = ? WHERE id = ?').run(pid, level, id);
+    updateLevel(id, level);
+  }
+  if (is_b3 !== undefined) {
+    db.prepare('UPDATE trees_kategori SET is_b3 = ? WHERE id = ?').run(is_b3 ? 1 : 0, id);
+  }
+  // Reload memory tree
+  memory.trees.kategori = new (await import('./structures/tree.js')).Tree();
+  memory._loadTreesKategori();
+  res.json({ message: 'Kategori diperbarui' });
+}));
+
+// Kategori: delete
+app.delete('/api/admin/kategori/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM trees_kategori WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Kategori tidak ditemukan' });
+  // Cek anak
+  const children = db.prepare('SELECT id FROM trees_kategori WHERE parent_id = ?').all(id);
+  if (children.length > 0) return res.status(409).json({ error: 'Kategori punya anak, hapus anak dulu' });
+  // Cek item yang pakai
+  const items = db.prepare('SELECT id FROM items WHERE kategori_id = ? LIMIT 1').get(id);
+  if (items) return res.status(409).json({ error: 'Kategori dipakai item, tidak bisa dihapus' });
+  db.prepare('DELETE FROM trees_kategori WHERE id = ?').run(id);
+  // Reload memory tree
+  memory.trees.kategori = new (await import('./structures/tree.js')).Tree();
+  memory._loadTreesKategori();
+  res.json({ message: 'Kategori dihapus' });
+}));
+
+// Nodes: list
+app.get('/api/admin/nodes', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const rows = db.prepare('SELECT id, nama, tipe, region_id, x, y FROM nodes ORDER BY id').all();
+  res.json(rows);
+}));
+
+// Nodes: create
+app.post('/api/admin/nodes', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const { id, nama, tipe, region_id, x, y } = req.body || {};
+  if (!nama || !String(nama).trim() || !tipe) return res.status(400).json({ error: 'nama dan tipe wajib diisi' });
+  const validTipe = ['rumah', 'posko', 'mitra', 'smelter'];
+  if (!validTipe.includes(tipe)) return res.status(400).json({ error: 'tipe tidak valid' });
+  const nodeId = (id && String(id).trim()) ? String(id).trim() : `${tipe[0].toUpperCase()}${Date.now()}`;
+  const existing = db.prepare('SELECT id FROM nodes WHERE id = ?').get(nodeId);
+  if (existing) return res.status(409).json({ error: 'ID node sudah digunakan' });
+  const nx = Number.isFinite(Number(x)) ? Number(x) : 0;
+  const ny = Number.isFinite(Number(y)) ? Number(y) : 0;
+  db.prepare('INSERT INTO nodes (id, nama, tipe, region_id, x, y) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(nodeId, String(nama).trim(), tipe, region_id || null, nx, ny);
+  // Reload graph + fleets
+  memory.graph = new (await import('./structures/graph.js')).Graph();
+  memory._loadGraph();
+  memory._loadFleets();
+  res.status(201).json({ id: nodeId, nama: String(nama).trim(), tipe, region_id: region_id || null, x: nx, y: ny });
+}));
+
+// Nodes: update
+app.put('/api/admin/nodes/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const id = String(req.params.id);
+  const { nama, tipe, region_id, x, y } = req.body || {};
+  const existing = db.prepare('SELECT * FROM nodes WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Node tidak ditemukan' });
+  const updates = [], values = [];
+  if (nama !== undefined) { updates.push('nama = ?'); values.push(String(nama).trim()); }
+  if (tipe !== undefined) {
+    const validTipe = ['rumah', 'posko', 'mitra', 'smelter'];
+    if (!validTipe.includes(tipe)) return res.status(400).json({ error: 'tipe tidak valid' });
+    updates.push('tipe = ?'); values.push(tipe);
+  }
+  if (region_id !== undefined) { updates.push('region_id = ?'); values.push(region_id || null); }
+  if (x !== undefined) { updates.push('x = ?'); values.push(Number(x)); }
+  if (y !== undefined) { updates.push('y = ?'); values.push(Number(y)); }
+  if (updates.length) {
+    values.push(id);
+    db.prepare(`UPDATE nodes SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+    // Reload graph + fleets
+    memory.graph = new (await import('./structures/graph.js')).Graph();
+    memory._loadGraph();
+    memory._loadFleets();
+  }
+  res.json({ message: 'Node diperbarui' });
+}));
+
+// Nodes: delete
+app.delete('/api/admin/nodes/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const id = String(req.params.id);
+  const existing = db.prepare('SELECT * FROM nodes WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Node tidak ditemukan' });
+  const edges = db.prepare('SELECT 1 FROM edges WHERE from_id = ? OR to_id = ? LIMIT 1').get(id, id);
+  if (edges) return res.status(409).json({ error: 'Node punya edge, hapus edge dulu' });
+  const fleet = db.prepare('SELECT 1 FROM fleets WHERE node_id = ? LIMIT 1').get(id);
+  if (fleet) return res.status(409).json({ error: 'Node dipakai armada' });
+  const pickup = db.prepare('SELECT 1 FROM pickups WHERE titik_node_id = ? LIMIT 1').get(id);
+  if (pickup) return res.status(409).json({ error: 'Node dipakai pickup' });
+  const partner = db.prepare('SELECT 1 FROM partners WHERE node_id = ? LIMIT 1').get(id);
+  if (partner) return res.status(409).json({ error: 'Node dipakai mitra' });
+  db.prepare('DELETE FROM nodes WHERE id = ?').run(id);
+  // Reload graph + fleets
+  memory.graph = new (await import('./structures/graph.js')).Graph();
+  memory._loadGraph();
+  memory._loadFleets();
+  res.json({ message: 'Node dihapus' });
+}));
+
+// Partners: list
+app.get('/api/admin/partners', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const rows = db.prepare(`
+    SELECT p.id, p.nama, p.node_id, n.nama as node_nama, n.x, n.y
+    FROM partners p
+    JOIN nodes n ON p.node_id = n.id
+    ORDER BY p.id
+  `).all();
+  res.json(rows);
+}));
+
+// Partners: create
+app.post('/api/admin/partners', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const { nama, node_id } = req.body || {};
+  if (!nama || !String(nama).trim() || !node_id) return res.status(400).json({ error: 'nama dan node_id wajib diisi' });
+  const node = db.prepare('SELECT * FROM nodes WHERE id = ? AND tipe = ?').get(String(node_id), 'mitra');
+  if (!node) return res.status(400).json({ error: 'Node harus tipe mitra' });
+  const info = db.prepare('INSERT INTO partners (nama, node_id) VALUES (?, ?)').run(String(nama).trim(), String(node_id));
+  res.status(201).json({ id: info.lastInsertRowid, nama: String(nama).trim(), node_id: String(node_id) });
+}));
+
+// Partners: update
+app.put('/api/admin/partners/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const { nama, node_id } = req.body || {};
+  const existing = db.prepare('SELECT * FROM partners WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Mitra tidak ditemukan' });
+  if (node_id !== undefined) {
+    const node = db.prepare('SELECT * FROM nodes WHERE id = ? AND tipe = ?').get(String(node_id), 'mitra');
+    if (!node) return res.status(400).json({ error: 'Node harus tipe mitra' });
+  }
+  const updates = [], values = [];
+  if (nama !== undefined) { updates.push('nama = ?'); values.push(String(nama).trim()); }
+  if (node_id !== undefined) { updates.push('node_id = ?'); values.push(String(node_id)); }
+  if (updates.length) {
+    values.push(id);
+    db.prepare(`UPDATE partners SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+  }
+  res.json({ message: 'Mitra diperbarui' });
+}));
+
+// Partners: delete
+app.delete('/api/admin/partners/:id', verifyToken, checkRole(['admin']), asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare('SELECT * FROM partners WHERE id = ?').get(id);
+  if (!existing) return res.status(404).json({ error: 'Mitra tidak ditemukan' });
+  // Cek donasi
+  const donasi = db.prepare('SELECT 1 FROM donations WHERE partner_id = ? LIMIT 1').get(id);
+  if (donasi) return res.status(409).json({ error: 'Mitra punya riwayat donasi, tidak bisa dihapus' });
+  db.prepare('DELETE FROM partners WHERE id = ?').run(id);
+  res.json({ message: 'Mitra dihapus' });
+}));
+
 app.get('/api/petugas/barang-legacy', verifyToken, checkRole(['petugas', 'admin']), (req, res) => {
   res.json({ message: 'Daftar barang untuk petugas', user: req.user.role });
 });
@@ -750,6 +1033,17 @@ app.get('/api/items/:id/components', verifyToken, checkRole(['petugas', 'admin']
   const components = serviceService.getComponents(req.params.id);
   return res.json(components);
 }));
+
+// Admin: daftar semua komponen (untuk halaman tayangan)
+app.get('/api/admin/components', verifyToken, checkRole(['admin']), (req, res) => {
+  const rows = db.prepare(`
+    SELECT c.*, i.judul as item_judul, i.owner_id, i.kategori_id
+    FROM components c
+    JOIN items i ON c.item_id = i.id
+    ORDER BY c.id DESC
+  `).all();
+  res.json(rows);
+});
 
 // Scheduler: run service & component jobs
 // POST /api/admin/jobs/service-run - Run scheduled service jobs

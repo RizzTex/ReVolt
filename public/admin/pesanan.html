@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pesanan &amp; Pembayaran — ReVolt Admin</title>
+  <meta name="description" content="Kelola pesanan: konfirmasi pembayaran dan serah terima barang.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' } } } } };
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-5xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Pesanan &amp; Pembayaran</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Konfirmasi pembayaran dan serah terima pesanan.</p>
+    </div>
+  </header>
+  <main class="max-w-5xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <div id="state-loading" role="status" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat pesanan…</p>
+    </div>
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-retry" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium">Coba lagi</button>
+    </div>
+    <div id="state-ready" class="hidden space-y-4">
+      <div id="flash" class="hidden rounded-lg p-3 text-sm" role="status"></div>
+      <p id="empty" class="hidden text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-4">Belum ada pesanan.</p>
+      <div class="overflow-x-auto bg-white border border-gray-200 rounded-xl">
+        <table class="min-w-full text-sm">
+          <thead class="bg-gray-50 text-gray-500 text-left"><tr>
+            <th class="px-4 py-2 font-medium">ID</th><th class="px-4 py-2 font-medium">Barang</th><th class="px-4 py-2 font-medium">Pembeli</th><th class="px-4 py-2 font-medium">Jumlah</th><th class="px-4 py-2 font-medium">Status</th><th class="px-4 py-2 font-medium">Batas bayar</th><th class="px-4 py-2 font-medium">Aksi</th>
+          </tr></thead>
+          <tbody id="orders-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, post } from '/js/api.js';
+    renderNav();
+    const me = requireRole('admin');
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const fmt = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const STATUS = {
+      MENUNGGU:'Menunggu', MENUNGGU_BAYAR:'Menunggu bayar', PENDING_PAYMENT:'Menunggu bayar',
+      DIBAYAR:'Dibayar', PAYMENT_VERIFIED:'Dibayar', DISERAHKAN:'Diserahkan',
+      TERJUAL:'Terjual', EXPIRED:'Kedaluwarsa', CANCELED_REFUNDED:'Dibatalkan',
+      DIBATALKAN:'Dibatalkan', SELESAI:'Selesai', COMPLETED:'Selesai', DIKONFIRMASI:'Dikonfirmasi',
+    };
+    function show(name){ for (const k of ['loading','error','ready']) $('state-'+k).classList.toggle('hidden', k!==name); }
+    function flash(msg, kind='ok'){ const el=$('flash'); el.className='rounded-lg p-3 text-sm '+(kind==='err'?'bg-red-50 border border-red-200 text-red-800':'bg-green-50 border border-green-200 text-green-800'); el.textContent=msg; el.classList.remove('hidden'); }
+    function canConfirm(s){ return ['MENUNGGU_BAYAR','PENDING_PAYMENT'].includes(s); }
+    function canHandover(s){ return ['DIBAYAR','PAYMENT_VERIFIED'].includes(s); }
+    function render(rows){
+      const body=$('orders-tbody'); body.innerHTML='';
+      $('empty').classList.toggle('hidden', rows.length>0);
+      for (const o of rows){
+        const tr=document.createElement('tr'); tr.className='border-t border-gray-100';
+        const buyer=o.buyer_name || o.buyer_nama || o.pembeli_nama || o.nama_pembeli || ('#'+ (o.buyer_id || o.pembeli_id || '-'));
+        tr.innerHTML=`<td class="px-4 py-2">${esc(o.id)}</td>
+          <td class="px-4 py-2">${esc(o.item_judul || o.judul || ('Barang #'+(o.item_id||'-')))}</td>
+          <td class="px-4 py-2">${esc(buyer)}</td>
+          <td class="px-4 py-2">${fmt(o.amount || o.harga || 0)}</td>
+          <td class="px-4 py-2">${esc(STATUS[o.status] || o.status || '-')}</td>
+          <td class="px-4 py-2">${esc(o.payment_deadline || o.batas_bayar || '-')}</td>
+          <td class="px-4 py-2 whitespace-nowrap">
+            <button class="btn-confirm text-xs px-2 py-1 rounded bg-revolt-600 text-white disabled:opacity-40" ${canConfirm(o.status)?'':'disabled'}>Konfirmasi bayar</button>
+            <button class="btn-handover text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50 disabled:opacity-40" ${canHandover(o.status)?'':'disabled'}>Serah terima</button>
+          </td>`;
+        tr.querySelector('.btn-confirm').addEventListener('click', ()=>act(o.id,'confirm'));
+        tr.querySelector('.btn-handover').addEventListener('click', ()=>act(o.id,'handover'));
+        body.appendChild(tr);
+      }
+    }
+    async function act(id, action){
+      try { const data=await post(`/api/orders/${id}/${action}`,{}); flash(data.message || (action==='confirm'?'Pembayaran dikonfirmasi.':'Serah terima dicatat.')); await load(); }
+      catch(e){ flash(e.message,'err'); }
+    }
+    async function load(){
+      show('loading');
+      try { const data=await get('/api/admin/orders'); render(Array.isArray(data)?data:(Array.isArray(data?.orders)?data.orders:[])); show('ready'); }
+      catch(e){ $('error-message').textContent=e.message; show('error'); }
+    }
+    $('btn-retry').addEventListener('click',load);
+    if (me) load();
+  </script>
+</body>
+</html>

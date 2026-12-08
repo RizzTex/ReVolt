@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Master Data — ReVolt Admin</title>
+  <meta name="description" content="Kelola kategori barang, node/wilayah, dan mitra penerima donasi.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' } } } } };
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-5xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Master Data</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Kategori, node/wilayah, dan mitra penerima donasi.</p>
+    </div>
+  </header>
+  <main class="max-w-5xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-6">
+    <div id="state-loading" role="status" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat master data…</p>
+    </div>
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-retry" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium">Coba lagi</button>
+    </div>
+    <div id="state-ready" class="hidden space-y-6">
+      <div id="flash" class="hidden rounded-lg p-3 text-sm" role="status"></div>
+
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <h2 class="font-semibold mb-3">Kategori</h2>
+        <form id="form-kategori" class="grid gap-2 sm:grid-cols-4">
+          <input id="k-nama" required placeholder="Nama kategori" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+          <select id="k-parent" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"><option value="">Tanpa induk</option></select>
+          <label class="flex items-center gap-2 text-sm"><input id="k-b3" type="checkbox"> B3</label>
+          <button class="px-3 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium">Tambah</button>
+        </form>
+        <ul id="list-kategori" class="mt-3 text-sm divide-y divide-gray-100"></ul>
+      </section>
+
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <h2 class="font-semibold mb-3">Titik / Node Wilayah</h2>
+        <form id="form-node" class="grid gap-2 sm:grid-cols-6">
+          <input id="n-id" placeholder="ID (cth: R9)" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+          <input id="n-nama" required placeholder="Nama titik" class="px-3 py-2 border border-gray-300 rounded-lg text-sm sm:col-span-2">
+          <select id="n-tipe" class="px-3 py-2 border border-gray-300 rounded-lg text-sm"><option value="rumah">Rumah</option><option value="posko">Posko</option><option value="mitra">Mitra</option><option value="smelter">Smelter</option></select>
+          <input id="n-x" required type="number" step="any" placeholder="x" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+          <input id="n-y" required type="number" step="any" placeholder="y" class="px-3 py-2 border border-gray-300 rounded-lg text-sm">
+          <button class="px-3 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium sm:col-span-6">Tambah node</button>
+        </form>
+        <div class="mt-3 overflow-x-auto"><table class="min-w-full text-sm"><thead class="bg-gray-50 text-gray-500 text-left"><tr><th class="px-3 py-2 font-medium">ID</th><th class="px-3 py-2 font-medium">Nama</th><th class="px-3 py-2 font-medium">Tipe</th><th class="px-3 py-2 font-medium">Koordinat</th><th class="px-3 py-2 font-medium">Aksi</th></tr></thead><tbody id="list-node"></tbody></table></div>
+      </section>
+
+      <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+        <h2 class="font-semibold mb-3">Mitra Donasi</h2>
+        <form id="form-mitra" class="grid gap-2 sm:grid-cols-3">
+          <input id="m-nama" required placeholder="Nama mitra" class="px-3 py-2 border border-gray-300 rounded-lg text-sm sm:col-span-2">
+          <select id="m-node" required class="px-3 py-2 border border-gray-300 rounded-lg text-sm"></select>
+          <button class="px-3 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium sm:col-span-3">Tambah mitra</button>
+        </form>
+        <ul id="list-mitra" class="mt-3 text-sm divide-y divide-gray-100"></ul>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, post, put, del } from '/js/api.js';
+    renderNav();
+    const me = requireRole('admin');
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    function show(name){ for (const k of ['loading','error','ready']) $('state-'+k).classList.toggle('hidden', k!==name); }
+    function flash(msg, kind='ok'){ const el=$('flash'); el.className='rounded-lg p-3 text-sm '+(kind==='err'?'bg-red-50 border border-red-200 text-red-800':'bg-green-50 border border-green-200 text-green-800'); el.textContent=msg; el.classList.remove('hidden'); }
+    function fillSelect(el, rows, valueKey, labelFn, emptyLabel){ el.innerHTML=''; if(emptyLabel){const o=document.createElement('option');o.value='';o.textContent=emptyLabel;el.appendChild(o);} for(const r of rows){const o=document.createElement('option');o.value=r[valueKey];o.textContent=labelFn(r);el.appendChild(o);} }
+
+    function render(kategori, nodes, partners){
+      fillSelect($('k-parent'), kategori, 'id', k=>'↳ '.repeat(k.level||0)+k.name, 'Tanpa induk');
+      const katUl = $('list-kategori');
+      katUl.innerHTML = '';
+      if (!kategori.length) {
+        katUl.innerHTML = '<li class="py-2 text-gray-500">Belum ada kategori.</li>';
+      } else {
+        for (const k of kategori) {
+          const li = document.createElement('li');
+          li.className = 'py-2 flex items-center justify-between gap-2';
+          li.innerHTML = `<span>${'↳ '.repeat(k.level||0)}${esc(k.name)}${k.is_b3?' <span class="text-xs text-red-700 font-medium">B3</span>':''} <span class="text-xs text-gray-400">#${k.id}</span></span>
+            <span class="flex gap-1"><button class="btn-edit-kat text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50">Ubah</button><button class="btn-del-kat text-xs px-2 py-1 rounded bg-red-600 text-white hover:bg-red-700">Hapus</button></span>`;
+          li.querySelector('.btn-edit-kat').addEventListener('click', async () => {
+            const name = prompt('Nama kategori baru:', k.name);
+            if (!name || !name.trim()) return;
+            try { await put(`/api/admin/kategori/${k.id}`, { name: name.trim() }); flash('Kategori diperbarui.'); await load(); }
+            catch(e){ flash(e.message,'err'); }
+          });
+          li.querySelector('.btn-del-kat').addEventListener('click', async () => {
+            if (!confirm(`Hapus kategori "${k.name}"?`)) return;
+            try { await del(`/api/admin/kategori/${k.id}`); flash('Kategori dihapus.'); await load(); }
+            catch(e){ flash(e.message,'err'); }
+          });
+          katUl.appendChild(li);
+        }
+      }
+
+      fillSelect($('m-node'), nodes.filter(n=>n.tipe==='mitra'), 'id', n=>`${n.nama} (${n.id})`);
+      const nodeBody = $('list-node');
+      nodeBody.innerHTML = '';
+      if (!nodes.length) {
+        nodeBody.innerHTML = '<tr><td colspan="5" class="px-3 py-3 text-gray-500">Belum ada node.</td></tr>';
+      } else {
+        for (const n of nodes) {
+          const tr = document.createElement('tr');
+          tr.className = 'border-t border-gray-100';
+          tr.innerHTML = `<td class="px-3 py-1.5 font-mono text-xs">${esc(n.id)}</td><td class="px-3 py-1.5">${esc(n.nama)}</td><td class="px-3 py-1.5">${esc(n.tipe)}</td><td class="px-3 py-1.5">${esc(n.x)}, ${esc(n.y)}</td>
+            <td class="px-3 py-1.5 space-x-1"><button class="btn-edit-node text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50">Ubah</button><button class="btn-del-node text-xs px-2 py-1 rounded bg-red-600 text-white hover:bg-red-700">Hapus</button></td>`;
+          tr.querySelector('.btn-edit-node').addEventListener('click', async () => {
+            const nama = prompt('Nama node baru:', n.nama);
+            if (!nama || !nama.trim()) return;
+            try { await put(`/api/admin/nodes/${encodeURIComponent(n.id)}`, { nama: nama.trim() }); flash('Node diperbarui.'); await load(); }
+            catch(e){ flash(e.message,'err'); }
+          });
+          tr.querySelector('.btn-del-node').addEventListener('click', async () => {
+            if (!confirm(`Hapus node "${n.id}"?`)) return;
+            try { await del(`/api/admin/nodes/${encodeURIComponent(n.id)}`); flash('Node dihapus.'); await load(); }
+            catch(e){ flash(e.message,'err'); }
+          });
+          nodeBody.appendChild(tr);
+        }
+      }
+
+      const mitraUl = $('list-mitra');
+      mitraUl.innerHTML = '';
+      if (!partners.length) {
+        mitraUl.innerHTML = '<li class="py-2 text-gray-500">Belum ada mitra.</li>';
+      } else {
+        for (const p of partners) {
+          const li = document.createElement('li');
+          li.className = 'py-2 flex items-center justify-between gap-2';
+          li.innerHTML = `<span>${esc(p.nama)} <span class="text-xs text-gray-400">node ${esc(p.node_id)} (${esc(p.node_nama || '-')})</span></span>
+            <span class="flex gap-1"><button class="btn-edit-mitra text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50">Ubah</button><button class="btn-del-mitra text-xs px-2 py-1 rounded bg-red-600 text-white hover:bg-red-700">Hapus</button></span>`;
+          li.querySelector('.btn-edit-mitra').addEventListener('click', async () => {
+            const nama = prompt('Nama mitra baru:', p.nama);
+            if (!nama || !nama.trim()) return;
+            try { await put(`/api/admin/partners/${p.id}`, { nama: nama.trim() }); flash('Mitra diperbarui.'); await load(); }
+            catch(e){ flash(e.message,'err'); }
+          });
+          li.querySelector('.btn-del-mitra').addEventListener('click', async () => {
+            if (!confirm(`Hapus mitra "${p.nama}"?`)) return;
+            try { await del(`/api/admin/partners/${p.id}`); flash('Mitra dihapus.'); await load(); }
+            catch(e){ flash(e.message,'err'); }
+          });
+          mitraUl.appendChild(li);
+        }
+      }
+    }
+
+    async function load(){
+      show('loading');
+      try {
+        const [kat, nodes, partners] = await Promise.all([
+          get('/api/public/kategori'),
+          get('/api/public/nodes'),
+          get('/api/admin/partners'),
+        ]);
+        render(Array.isArray(kat)?kat:[], Array.isArray(nodes)?nodes:[], Array.isArray(partners)?partners:[]);
+        show('ready');
+      }
+      catch(e){ $('error-message').textContent=e.message; show('error'); }
+    }
+    $('form-kategori').addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      try { await post('/api/admin/kategori',{name:$('k-nama').value, parent_id:$('k-parent').value ? Number($('k-parent').value):null, is_b3:$('k-b3').checked?1:0}); flash('Kategori ditambahkan.'); $('k-nama').value=''; $('k-b3').checked=false; await load(); }
+      catch(e){ flash(e.message,'err'); }
+    });
+    $('form-node').addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      try { await post('/api/admin/nodes',{id:$('n-id').value.trim()||undefined, nama:$('n-nama').value.trim(), tipe:$('n-tipe').value, x:Number($('n-x').value), y:Number($('n-y').value)}); flash('Node ditambahkan.'); $('n-id').value=''; $('n-nama').value=''; $('n-x').value=''; $('n-y').value=''; await load(); }
+      catch(e){ flash(e.message,'err'); }
+    });
+    $('form-mitra').addEventListener('submit', async (ev)=>{
+      ev.preventDefault();
+      try { await post('/api/admin/partners',{nama:$('m-nama').value.trim(), node_id:$('m-node').value}); flash('Mitra ditambahkan.'); $('m-nama').value=''; await load(); }
+      catch(e){ flash(e.message,'err'); }
+    });
+    $('btn-retry').addEventListener('click',load);
+    if (me) load();
+  </script>
+</body>
+</html>

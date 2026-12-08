@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kelola Tayangan — ReVolt Admin</title>
+  <meta name="description" content="Kelola tayangan barang jual dan komponen/part.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-6xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Kelola Tayangan</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Tayangan jual & komponen/part: lihat, edit, publish/unpublish, hapus</p>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-6">
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat data…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-ready" class="hidden space-y-6">
+      <!-- Tab navigation -->
+      <div class="border-b border-gray-200" role="tablist">
+        <button id="tab-items" role="tab" aria-selected="true" class="tab-btn px-4 py-2 text-sm font-medium text-revolt-700 border-b-2 border-revolt-700">Barang jual (TAYANG_JUAL)</button>
+        <button id="tab-components" role="tab" aria-selected="false" class="tab-btn px-4 py-2 text-sm font-medium text-gray-500 border-b-2 border-transparent hover:text-gray-700 hover:border-gray-300">Komponen/Part</button>
+      </div>
+
+      <!-- Tab: Items TAYANG_JUAL -->
+      <div id="panel-items" role="tabpanel" class="space-y-4">
+        <div id="items-empty" class="hidden text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-4">Tidak ada barang tayang jual.</div>
+        <div class="overflow-x-auto bg-white border border-gray-200 rounded-xl">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-left">
+              <tr>
+                <th class="px-4 py-2 font-medium">ID</th>
+                <th class="px-4 py-2 font-medium">Judul</th>
+                <th class="px-4 py-2 font-medium">Harga</th>
+                <th class="px-4 py-2 font-medium">Tayang sejak</th>
+                <th class="px-4 py-2 font-medium">Pemilik</th>
+                <th class="px-4 py-2 font-medium">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="items-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab: Components -->
+      <div id="panel-components" role="tabpanel" class="hidden space-y-4">
+        <div id="comp-empty" class="hidden text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-4">Tidak ada komponen.</div>
+        <div class="overflow-x-auto bg-white border border-gray-200 rounded-xl">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-left">
+              <tr>
+                <th class="px-4 py-2 font-medium">ID</th>
+                <th class="px-4 py-2 font-medium">Item ID</th>
+                <th class="px-4 py-2 font-medium">Nama</th>
+                <th class="px-4 py-2 font-medium">Kondisi</th>
+                <th class="px-4 py-2 font-medium">Berat (kg)</th>
+                <th class="px-4 py-2 font-medium">Harga</th>
+                <th class="px-4 py-2 font-medium">Status</th>
+                <th class="px-4 py-2 font-medium">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="comp-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal Edit Component -->
+  <div id="modal-comp" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="modal-comp-title">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+      <div class="p-5 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white z-10 rounded-t-xl">
+        <h3 id="modal-comp-title" class="font-semibold text-gray-900">Edit Komponen</h3>
+        <button id="modal-comp-close" type="button" class="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+      </div>
+      <form id="form-comp" class="p-5 space-y-4" novalidate>
+        <input type="hidden" name="comp_id" id="modal-comp-id">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Nama <span class="text-red-500">*</span></label>
+          <input type="text" name="nama" id="modal-comp-nama" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Kondisi <span class="text-red-500">*</span></label>
+          <select name="kondisi" id="modal-comp-kondisi" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600">
+            <option value="layak">Layak</option>
+            <option value="tidak_layak">Tidak Layak</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Berat (kg)</label>
+          <input type="number" name="berat" id="modal-comp-berat" min="0" step="0.1" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600" placeholder="Opsional">
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Harga (Rp)</label>
+          <input type="number" name="harga" id="modal-comp-harga" min="0" step="1000" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-revolt-600" placeholder="Opsional">
+        </div>
+        <div class="flex justify-end gap-2 pt-2 border-t border-gray-200">
+          <button type="button" id="modal-comp-cancel" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50">Batal</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700 disabled:opacity-50">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, put, del } from '/js/api.js';
+
+    renderNav();
+    if (!requireRole('admin')) throw new Error('redirect');
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'), error: $('state-error'), errorMsg: $('error-message'), retry: $('btn-coba-lagi'),
+      ready: $('state-ready'),
+      tabItems: $('tab-items'), tabComp: $('tab-components'),
+      panelItems: $('panel-items'), panelComp: $('panel-components'),
+      itemsEmpty: $('items-empty'), itemsTbody: $('items-tbody'),
+      compEmpty: $('comp-empty'), compTbody: $('comp-tbody'),
+      modalComp: $('modal-comp'), modalCompClose: $('modal-comp-close'), modalCompCancel: $('modal-comp-cancel'),
+      formComp: $('form-comp'), compId: $('modal-comp-id'), compNama: $('modal-comp-nama'),
+      compKondisi: $('modal-comp-kondisi'), compBerat: $('modal-comp-berat'), compHarga: $('modal-comp-harga'),
+    };
+
+    const COMP_STATUS_LABEL = { MENUNGGU_KEPUTUSAN: 'Menunggu keputusan', TAYANG_PART: 'Tayang part', TERJUAL: 'Terjual' };
+    const COND_LABEL = { layak: 'Layak', tidak_layak: 'Tidak Layak' };
+
+    function esc(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+    function fmtRupiah(n) {
+      return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    }
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    function showTab(tab) {
+      const isItems = tab === 'items';
+      els.tabItems.classList.toggle('text-revolt-700', isItems);
+      els.tabItems.classList.toggle('border-revolt-700', isItems);
+      els.tabItems.classList.toggle('text-gray-500', !isItems);
+      els.tabItems.classList.toggle('border-transparent', !isItems);
+      els.tabItems.setAttribute('aria-selected', isItems);
+      els.tabComp.classList.toggle('text-revolt-700', !isItems);
+      els.tabComp.classList.toggle('border-revolt-700', !isItems);
+      els.tabComp.classList.toggle('text-gray-500', isItems);
+      els.tabComp.classList.toggle('border-transparent', isItems);
+      els.tabComp.setAttribute('aria-selected', !isItems);
+      els.panelItems.classList.toggle('hidden', !isItems);
+      els.panelComp.classList.toggle('hidden', isItems);
+    }
+
+    let loadedComps = [];
+
+    function itemRow(item) {
+      return `<tr class="border-t border-gray-100">
+        <td class="px-4 py-2 font-medium text-gray-900">#${esc(item.id)}</td>
+        <td class="px-4 py-2 text-gray-700">${esc(item.judul)}</td>
+        <td class="px-4 py-2 text-gray-700">${fmtRupiah(item.harga)}</td>
+        <td class="px-4 py-2 text-gray-600">${esc(item.tayang_at ? new Date(item.tayang_at).toLocaleString('id-ID') : '-')}</td>
+        <td class="px-4 py-2 text-gray-600">${esc(item.pengguna_nama || '-')}</td>
+        <td class="px-4 py-2">
+          <button type="button" class="btn-parts-item px-3 py-1.5 text-xs font-medium text-revolt-700 border border-revolt-600 rounded-lg hover:bg-revolt-50 transition" data-id="${item.id}">Lihat Part</button>
+        </td>
+      </tr>`;
+    }
+
+    function compRow(c) {
+      return `<tr class="border-t border-gray-100">
+        <td class="px-4 py-2 font-medium text-gray-900">#${esc(c.id)}</td>
+        <td class="px-4 py-2 text-gray-600">#${esc(c.item_id)}</td>
+        <td class="px-4 py-2 text-gray-700">${esc(c.nama)}</td>
+        <td class="px-4 py-2"><span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${c.kondisi === 'layak' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}">${esc(COND_LABEL[c.kondisi] || c.kondisi)}</span></td>
+        <td class="px-4 py-2 text-gray-600">${esc(c.berat || '-')}</td>
+        <td class="px-4 py-2 text-gray-700">${fmtRupiah(c.harga)}</td>
+        <td class="px-4 py-2"><span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-blue-100 text-blue-800">${esc(COMP_STATUS_LABEL[c.status] || c.status)}</span></td>
+        <td class="px-4 py-2">
+          <button type="button" class="btn-edit-comp px-2 py-1 text-xs font-medium text-white bg-blue-600 rounded hover:bg-blue-700 mr-1" data-id="${c.id}">Edit</button>
+          <button type="button" class="btn-publish-comp px-2 py-1 text-xs font-medium text-white bg-revolt-600 rounded hover:bg-revolt-700 mr-1" data-id="${c.id}" data-status="${c.status}">${c.status === 'TAYANG_PART' ? 'Unpublish' : 'Publish'}</button>
+          <button type="button" class="btn-del-comp px-2 py-1 text-xs font-medium text-white bg-red-600 rounded hover:bg-red-700" data-id="${c.id}">Hapus</button>
+        </td>
+      </tr>`;
+    }
+
+    async function loadItems() {
+      try {
+        const items = await get('/api/admin/items?tayang=jual');
+        if (!items.length) {
+          els.itemsEmpty.classList.remove('hidden');
+          els.itemsTbody.innerHTML = '';
+        } else {
+          els.itemsEmpty.classList.add('hidden');
+          els.itemsTbody.innerHTML = items.map(itemRow).join('');
+        }
+        bindItemButtons();
+      } catch (err) {
+        throw err;
+      }
+    }
+
+    async function loadComponents() {
+      try {
+        const comps = await get('/api/admin/components');
+        loadedComps = Array.isArray(comps) ? comps : [];
+        if (!loadedComps.length) {
+          els.compEmpty.classList.remove('hidden');
+          els.compTbody.innerHTML = '';
+        } else {
+          els.compEmpty.classList.add('hidden');
+          els.compTbody.innerHTML = loadedComps.map(compRow).join('');
+        }
+        bindCompButtons();
+      } catch (err) {
+        throw err;
+      }
+    }
+
+    function bindItemButtons() {
+      document.querySelectorAll('.btn-parts-item').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id;
+          try {
+            const parts = await get(`/api/items/${id}/components`);
+            if (!parts || !parts.length) {
+              alert('Item #' + id + ' belum memiliki komponen/part.');
+            } else {
+              alert('Komponen Item #' + id + ':\n' + parts.map(p => `- ${p.nama} (${p.status}) - ${fmtRupiah(p.harga)}`).join('\n'));
+            }
+          } catch (e) {
+            alert(e.message || 'Gagal memuat part item');
+          }
+        });
+      });
+    }
+
+    function bindCompButtons() {
+      document.querySelectorAll('.btn-edit-comp').forEach(btn => {
+        btn.addEventListener('click', () => openCompModal(btn.dataset.id));
+      });
+      document.querySelectorAll('.btn-publish-comp').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id;
+          const currentStatus = btn.dataset.status;
+          try {
+            if (currentStatus === 'TAYANG_PART') {
+              await put(`/api/components/${id}`, { status: 'MENUNGGU_KEPUTUSAN' });
+              alert('Komponen di-unpublish');
+            } else {
+              const comp = loadedComps.find(c => String(c.id) === String(id));
+              const harga = comp?.harga || Number(prompt('Masukkan harga jual part (Rp):', '50000') || 0);
+              await put(`/api/admin/components/${id}/publish`, { harga });
+              alert('Komponen dipublish');
+            }
+            await loadComponents();
+          } catch (e) {
+            alert(e.message || 'Gagal');
+          }
+        });
+      });
+      document.querySelectorAll('.btn-del-comp').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id;
+          if (!confirm('Hapus komponen ini? Tindakan tidak bisa dibatalkan.')) return;
+          try {
+            await del(`/api/components/${id}`);
+            await loadComponents();
+            alert('Komponen dihapus');
+          } catch (e) {
+            alert(e.message || 'Gagal hapus');
+          }
+        });
+      });
+    }
+
+    function openCompModal(compId) {
+      const comp = loadedComps.find(c => String(c.id) === String(compId));
+      if (!comp) {
+        alert('Komponen tidak ditemukan');
+        return;
+      }
+      els.compId.value = comp.id;
+      els.compNama.value = comp.nama;
+      els.compKondisi.value = comp.kondisi;
+      els.compBerat.value = comp.berat || '';
+      els.compHarga.value = comp.harga || '';
+      els.modalComp.classList.remove('hidden');
+      els.modalComp.classList.add('flex');
+      els.compNama.focus();
+    }
+    function closeCompModal() {
+      els.modalComp.classList.add('hidden');
+      els.modalComp.classList.remove('flex');
+    }
+
+    els.modalCompClose.addEventListener('click', closeCompModal);
+    els.modalCompCancel.addEventListener('click', closeCompModal);
+    els.modalComp.addEventListener('click', (e) => { if (e.target === els.modalComp) closeCompModal(); });
+
+    els.formComp.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const formData = new FormData(els.formComp);
+      const compId = Number(formData.get('comp_id'));
+      const payload = {
+        nama: formData.get('nama'),
+        kondisi: formData.get('kondisi'),
+        berat: formData.get('berat') ? Number(formData.get('berat')) : null,
+        harga: formData.get('harga') ? Number(formData.get('harga')) : null,
+      };
+      const submitBtn = els.formComp.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Menyimpan…';
+      try {
+        await put(`/api/components/${compId}`, payload);
+        closeCompModal();
+        await loadComponents();
+        alert('Komponen diperbarui');
+      } catch (err) {
+        alert(err.message || 'Gagal menyimpan');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Simpan';
+      }
+    });
+
+    els.tabItems.addEventListener('click', () => showTab('items'));
+    els.tabComp.addEventListener('click', () => showTab('components'));
+    els.retry.addEventListener('click', loadAll);
+
+    async function loadAll() {
+      setTampil('loading');
+      try {
+        await Promise.all([loadItems(), loadComponents()]);
+        setTampil('ready');
+      } catch (err) {
+        els.errorMsg.textContent = err.message || 'Kesalahan tidak diketahui';
+        setTampil('error');
+      }
+    }
+    loadAll();
+  </script>
+</body>
+</html>

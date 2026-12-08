@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pengguna — ReVolt Admin</title>
+  <meta name="description" content="Daftar pengguna dan pengelolaan role akun.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' } } } } };
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Pengguna</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Lihat akun dan ubah role. Password/hash tidak pernah ditampilkan.</p>
+    </div>
+  </header>
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <div id="state-loading" role="status" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat pengguna…</p>
+    </div>
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-retry" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium">Coba lagi</button>
+    </div>
+    <div id="state-ready" class="hidden space-y-4">
+      <div id="flash" class="hidden rounded-lg p-3 text-sm" role="status"></div>
+      <div class="overflow-x-auto bg-white border border-gray-200 rounded-xl">
+        <table class="min-w-full text-sm">
+          <thead class="bg-gray-50 text-gray-500 text-left"><tr>
+            <th class="px-4 py-2 font-medium">ID</th><th class="px-4 py-2 font-medium">Nama</th><th class="px-4 py-2 font-medium">Email</th><th class="px-4 py-2 font-medium">Role</th><th class="px-4 py-2 font-medium">Sub tugas</th><th class="px-4 py-2 font-medium">Aksi</th>
+          </tr></thead>
+          <tbody id="user-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, put } from '/js/api.js';
+    renderNav();
+    const me = requireRole('admin');
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const ROLES = ['pengguna','petugas','driver','admin'];
+    const ROLE_LABEL = { pengguna:'Pengguna', petugas:'Petugas', driver:'Driver', admin:'Admin' };
+    function show(name){ for (const k of ['loading','error','ready']) $('state-'+k).classList.toggle('hidden', k!==name); }
+    function flash(msg, kind='ok'){ const el=$('flash'); el.className='rounded-lg p-3 text-sm '+(kind==='err'?'bg-red-50 border border-red-200 text-red-800':'bg-green-50 border border-green-200 text-green-800'); el.textContent=msg; el.classList.remove('hidden'); }
+    function render(rows){
+      const body=$('user-tbody'); body.innerHTML='';
+      if (!rows.length){ body.innerHTML='<tr><td colspan="6" class="px-4 py-5 text-center text-gray-500">Belum ada pengguna.</td></tr>'; return; }
+      for (const u of rows){
+        const isSelf = me && Number(me.id) === Number(u.id);
+        const tr=document.createElement('tr'); tr.className='border-t border-gray-100';
+        tr.innerHTML=`<td class="px-4 py-2 text-gray-500">#${esc(u.id)}</td>
+          <td class="px-4 py-2">${esc(u.name || '-')}</td>
+          <td class="px-4 py-2">${esc(u.email || '-')}</td>
+          <td class="px-4 py-2">${esc(ROLE_LABEL[u.role] || u.role || '-')}</td>
+          <td class="px-4 py-2">${esc(u.sub_tugas || '-')}</td>
+          <td class="px-4 py-2"><div class="flex flex-wrap gap-1">
+            <select class="role-select px-2 py-1 border border-gray-300 rounded text-xs" data-id="${u.id}" ${isSelf ? 'disabled' : ''}>
+              ${ROLES.map(r=>`<option value="${r}" ${r===u.role?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}
+            </select>
+            <button class="btn-save text-xs px-2 py-1 rounded bg-revolt-600 text-white disabled:opacity-40" ${isSelf ? 'disabled title="Tidak bisa mengubah role sendiri"' : ''}>Simpan</button>
+          </div></td>`;
+        tr.querySelector('.btn-save').addEventListener('click', ()=>saveRole(u.id, tr));
+        body.appendChild(tr);
+      }
+    }
+    async function saveRole(id, tr){
+      const role=tr.querySelector('.role-select').value;
+      try { await put(`/api/admin/users/${id}/role`, { role }); flash('Role pengguna diperbarui.'); await load(); }
+      catch(e){ flash(e.message,'err'); }
+    }
+    async function load(){
+      show('loading');
+      try { const data=await get('/api/admin/users'); render(Array.isArray(data?.users)?data.users:(Array.isArray(data)?data:[])); show('ready'); }
+      catch(e){ $('error-message').textContent=e.message; show('error'); }
+    }
+    $('btn-retry').addEventListener('click',load);
+    if (me) load();
+  </script>
+</body>
+</html>

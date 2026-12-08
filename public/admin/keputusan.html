@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keputusan Barang — ReVolt Admin</title>
+  <meta name="description" content="Daftar barang yang menunggu keputusan admin dan riwayat keputusan terakhir.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-5xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Keputusan Barang</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Putuskan barang hasil cek posko: tayang jual, service, bongkar, atau daur ulang.</p>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-6">
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat antrean keputusan…</p>
+    </div>
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-retry" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+    <div id="state-ready" class="hidden space-y-6">
+      <div id="flash" class="hidden rounded-lg p-3 text-sm" role="status" aria-live="polite"></div>
+      <section>
+        <h2 class="font-semibold text-gray-900 mb-2">Menunggu keputusan</h2>
+        <p id="queue-empty" class="hidden text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-4">Tidak ada barang yang menunggu keputusan.</p>
+        <div id="queue-list" class="space-y-3"></div>
+      </section>
+      <section>
+        <h2 class="font-semibold text-gray-900 mb-2">Barang terbaru</h2>
+        <div class="overflow-x-auto bg-white border border-gray-200 rounded-xl">
+          <table class="min-w-full text-sm">
+            <thead class="bg-gray-50 text-gray-500 text-left">
+              <tr><th class="px-4 py-2 font-medium">Barang</th><th class="px-4 py-2 font-medium">Status</th><th class="px-4 py-2 font-medium">Harga</th><th class="px-4 py-2 font-medium">Aksi</th></tr>
+            </thead>
+            <tbody id="recent-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, post, put } from '/js/api.js';
+
+    renderNav();
+    const me = requireRole('admin');
+    if (!me) { /* redirect ditangani auth.js */ }
+
+    const $ = (id) => document.getElementById(id);
+    const fmt = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    const KEPUTUSAN = [
+      { value: 'TAYANG_JUAL', label: 'Tayang jual' },
+      { value: 'ANTRE_SERVICE', label: 'Service dulu' },
+      { value: 'DAUR_ULANG', label: 'Daur ulang' },
+    ];
+
+    function show(name) {
+      for (const key of ['loading', 'error', 'ready']) $( 'state-' + key).classList.toggle('hidden', key !== name);
+    }
+    function flash(msg, kind = 'ok') {
+      const el = $('flash');
+      el.className = 'rounded-lg p-3 text-sm ' + (kind === 'err' ? 'bg-red-50 border border-red-200 text-red-800' : 'bg-green-50 border border-green-200 text-green-800');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function statusLabel(s) {
+      const map = { TAYANG_JUAL: 'Tayang jual', DIPESAN: 'Dipesan', TERJUAL: 'Terjual', SIAP_DONASI: 'Siap donasi', DIDONASIKAN: 'Didonasikan', SERVICE: 'Service', BONGKAR: 'Bongkar', DAUR_ULANG: 'Daur ulang' };
+      return map[s] || s || '-';
+    }
+
+    function renderQueue(items) {
+      $('queue-list').innerHTML = '';
+      $('queue-empty').classList.toggle('hidden', items.length > 0);
+      for (const item of items) {
+        const foto = item.foto_utama || item.foto_tambahan || '';
+        const card = document.createElement('article');
+        card.className = 'bg-white border border-gray-200 rounded-xl p-4 shadow-sm';
+        card.innerHTML = `
+          <div class="flex flex-col sm:flex-row gap-4">
+            ${foto ? `<img src="${esc(foto)}" alt="" class="w-full sm:w-28 h-28 object-cover rounded-lg bg-gray-100">` : '<div class="w-full sm:w-28 h-28 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs">Tanpa foto</div>'}
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-semibold text-gray-900">${esc(item.judul || 'Barang #' + item.id)}</h3>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">Menunggu keputusan</span>
+              </div>
+              <p class="text-sm text-gray-600 mt-1">${esc(item.kategori_nama || '')} · ${esc(item.kondisi_aktual || item.kondisi_pengguna || '-')}</p>
+              <p class="text-xs text-gray-500 mt-1">Harga usulan: <strong>${fmt(item.usulan_harga || item.harga || 0)}</strong></p>
+              <div class="mt-3 flex flex-wrap items-end gap-2" data-id="${item.id}">
+                <label class="text-xs text-gray-600">Keputusan
+                  <select class="decision-input block mt-1 px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    ${KEPUTUSAN.map(k => `<option value="${k.value}">${k.label}</option>`).join('')}
+                  </select>
+                </label>
+                <label class="text-xs text-gray-600">Harga (bila tayang)
+                  <input type="number" min="0" value="${Number(item.usulan_harga || item.harga || 0)}" class="price-input block mt-1 px-3 py-2 border border-gray-300 rounded-lg text-sm w-32">
+                </label>
+                <button type="button" class="btn-decide px-3 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700">Simpan keputusan</button>
+              </div>
+            </div>
+          </div>`;
+        card.querySelector('.btn-decide').addEventListener('click', () => decide(item.id, card));
+        $('queue-list').appendChild(card);
+      }
+    }
+
+    function renderRecent(items) {
+      const body = $('recent-tbody');
+      body.innerHTML = '';
+      if (!items.length) {
+        body.innerHTML = '<tr><td colspan="4" class="px-4 py-5 text-center text-gray-500">Belum ada barang.</td></tr>';
+        return;
+      }
+      for (const item of items) {
+        const tr = document.createElement('tr');
+        tr.className = 'border-t border-gray-100';
+        tr.innerHTML = `<td class="px-4 py-2">${esc(item.judul || 'Barang #' + item.id)}</td>
+          <td class="px-4 py-2">${esc(statusLabel(item.status))}</td>
+          <td class="px-4 py-2">${fmt(item.harga || 0)}</td>
+          <td class="px-4 py-2"><button type="button" class="btn-undo text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50" data-id="${item.id}">Undo aksi</button></td>`;
+        tr.querySelector('.btn-undo').addEventListener('click', () => undo(item.id));
+        body.appendChild(tr);
+      }
+    }
+
+    async function decide(id, card) {
+      const keputusan = card.querySelector('.decision-input').value;
+      const harga = Number(card.querySelector('.price-input').value);
+      const btn = card.querySelector('.btn-decide');
+      btn.disabled = true;
+      try {
+        const data = await post(`/api/admin/barang/${id}/keputusan`, { keputusan, harga });
+        flash(data.message || 'Keputusan disimpan.');
+        await load();
+      } catch (e) {
+        flash(e.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function undo(id) {
+      try {
+        const data = await put(`/api/admin/barang/${id}/undo`, {});
+        flash(data.message || 'Aksi dibatalkan.');
+        await load();
+      } catch (e) {
+        flash(e.message, 'err');
+      }
+    }
+
+    async function load() {
+      show('loading');
+      try {
+        const [queue, recent] = await Promise.all([
+          get('/api/petugas/barang?status=MENUNGGU_KEPUTUSAN'),
+          get('/api/admin/items'),
+        ]);
+        renderQueue(Array.isArray(queue?.items) ? queue.items : (Array.isArray(queue) ? queue : []));
+        renderRecent(Array.isArray(recent) ? recent : []);
+        show('ready');
+      } catch (e) {
+        $('error-message').textContent = e.message;
+        show('error');
+      }
+    }
+
+    $('btn-retry').addEventListener('click', load);
+    if (me) load();
+  </script>
+</body>
+</html>

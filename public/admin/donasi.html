@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Donasi — ReVolt Admin</title>
+  <meta name="description" content="Pilih barang siap donasi dan mitra, lihat rute Dijkstra dari Posko 1.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' } } } } };
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-5xl mx-auto px-4 py-6">
+      <h1 class="text-xl sm:text-2xl font-bold">Siap Donasi</h1>
+      <p class="mt-1 text-revolt-100 text-sm">Barang lewat 15 hari tayang dapat didonasikan ke mitra. Rute dihitung dengan Dijkstra dari Posko 1.</p>
+    </div>
+  </header>
+  <main class="max-w-5xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <div id="state-loading" role="status" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat kandidat donasi…</p>
+    </div>
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat data</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-retry" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium">Coba lagi</button>
+    </div>
+    <div id="state-ready" class="hidden space-y-5">
+      <div id="flash" class="hidden rounded-lg p-3 text-sm" role="status"></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-run-jobs" class="px-3 py-2 text-sm rounded-lg border border-gray-300 bg-white hover:bg-gray-50">Jalankan cek kedaluwarsa &amp; 15 hari</button>
+        <button id="btn-run-service" class="px-3 py-2 text-sm rounded-lg border border-gray-300 bg-white hover:bg-gray-50">Proses antrean service</button>
+        <span class="text-xs text-gray-500">Tombol penjadwal manual untuk demo.</span>
+      </div>
+      <p id="empty" class="hidden text-sm text-gray-500 bg-white border border-gray-200 rounded-xl p-4">Belum ada barang SIAP_DONASI. Jalankan penjadwal atau tunggu hingga tayang lewat 15 hari.</p>
+      <div id="candidates" class="space-y-4"></div>
+    </div>
+  </main>
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get, post } from '/js/api.js';
+    renderNav();
+    const me = requireRole('admin');
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    function show(name){ for (const k of ['loading','error','ready']) $('state-'+k).classList.toggle('hidden', k!==name); }
+    function flash(msg, kind='ok'){ const el=$('flash'); el.className='rounded-lg p-3 text-sm '+(kind==='err'?'bg-red-50 border border-red-200 text-red-800':'bg-green-50 border border-green-200 text-green-800'); el.textContent=msg; el.classList.remove('hidden'); }
+    function renderRoutes(routes){
+      if (!Array.isArray(routes) || !routes.length) return '<p class="text-sm text-gray-500">Belum ada mitra penerima.</p>';
+      return '<div class="grid gap-2 sm:grid-cols-2">' + routes.map(r => `
+        <label class="flex items-start gap-2 border border-gray-200 rounded-lg p-3 hover:bg-green-50 cursor-pointer">
+          <input type="radio" name="partner-${r.item_id || ''}" value="${r.partner_id}" class="mt-1 partner-radio" data-partner="${r.partner_id}">
+          <span><span class="block text-sm font-medium">${esc(r.nama)}</span>
+          <span class="block text-xs text-gray-500">${esc((r.rute || []).join(' → ') || '-')} · ${r.jarak == null ? '-' : esc(r.jarak + ' km')}</span></span>
+        </label>`).join('') + '</div>';
+    }
+    function render(items){
+      const wrap=$('candidates'); wrap.innerHTML='';
+      $('empty').classList.toggle('hidden', items.length>0);
+      for (const item of items){
+        const card=document.createElement('section');
+        card.className='bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3';
+        card.innerHTML=`<div class="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 class="font-semibold text-gray-900">${esc(item.judul || 'Barang #'+item.id)}</h2>
+            <p class="text-xs text-gray-500">${esc(item.kategori_nama || '')} · tayang sejak ${esc(item.tayang_at || '-')}</p></div>
+            <button class="btn-route px-3 py-1.5 text-sm rounded-lg border border-gray-300 hover:bg-gray-50">Lihat rute</button>
+          </div>
+          <div class="routes hidden space-y-2" data-item="${item.id}"></div>
+          <div class="hidden route-actions flex-wrap items-center gap-2">
+            <button class="btn-donate px-3 py-2 text-sm rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">Donasikan ke mitra terpilih</button>
+            <span class="text-xs text-gray-500">Pilih satu mitra pada rute.</span>
+          </div>`;
+        card.querySelector('.btn-route').addEventListener('click', ()=>loadRoute(item.id, card));
+        card.querySelector('.btn-donate').addEventListener('click', ()=>donate(item.id, card));
+        wrap.appendChild(card);
+      }
+    }
+    async function loadRoute(itemId, card){
+      const box=card.querySelector('.routes');
+      try {
+        const data=await get(`/api/admin/donation/route/${itemId}`);
+        const routes=(data.routes||data||[]).map(r=>({...r,item_id:itemId}));
+        box.innerHTML=renderRoutes(routes); box.classList.remove('hidden');
+        card.querySelector('.route-actions').classList.remove('hidden');
+        card.querySelector('.route-actions').classList.add('flex');
+      } catch(e){ flash(e.message,'err'); }
+    }
+    async function donate(itemId, card){
+      const picked=card.querySelector('.partner-radio:checked');
+      if (!picked){ flash('Pilih mitra tujuan terlebih dahulu.','err'); return; }
+      try { const data=await post('/api/admin/donation',{item_id:itemId,partner_id:Number(picked.value)}); flash(data.message || ('Barang didonasikan ke '+(data.partner_nama||'mitra')+'.')); await load(); }
+      catch(e){ flash(e.message,'err'); }
+    }
+    async function runJobs(path){
+      try { const data=await post(path,{}); flash(data.message || 'Penjadwal dijalankan.'); await load(); }
+      catch(e){ flash(e.message,'err'); }
+    }
+    async function load(){
+      show('loading');
+      try { const data=await get('/api/admin/donation/candidates'); render(Array.isArray(data?.candidates)?data.candidates:(Array.isArray(data)?data:[])); show('ready'); }
+      catch(e){ $('error-message').textContent=e.message; show('error'); }
+    }
+    $('btn-retry').addEventListener('click',load);
+    $('btn-run-jobs').addEventListener('click',()=>runJobs('/api/admin/jobs/run'));
+    $('btn-run-service').addEventListener('click',()=>runJobs('/api/admin/jobs/service-run'));
+    if (me) load();
+  </script>
+</body>
+</html>

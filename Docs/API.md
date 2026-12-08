@@ -219,7 +219,25 @@ Baca: `Docs/PRD.md` bagian **10. Rancangan API** (baris 428–453). Tabel di baw
 
 ---
 
-## 13. Catatan Penting
+## 13. Endpoint Tambahan Tahap 10E (Admin UI)
+
+| # | Method | Path | Role | Summary | Response (example) | Curl |
+|---|--------|------|------|---------|-------------------|------|
+| 65 | GET | `/api/admin/items` | admin | Daftar barang admin; dukung `?tayang=jual` (`TAYANG_JUAL`) dan `?status=...` | `[{"id":1,"judul":"...","status":"MENUNGGU_KEPUTUSAN","harga":150000,"pemilik_nama":"..."}]` | `curl -s "http://localhost:3101/api/admin/items?tayang=jual" -b "token=..."` |
+| 66 | GET | `/api/admin/components` | admin | Daftar semua komponen/part hasil bongkar (opsional `?status=...`) | `[{"id":1,"item_id":1,"nama":"...","kondisi":"layak","harga":50000,"status":"TAYANG_PART"}]` | `curl -s http://localhost:3101/api/admin/components -b "token=..."` |
+| 67 | GET | `/api/admin/orders` | admin | Daftar semua pesanan (jual barang/part) dengan nama pembeli & harga | `[{"id":1,"item_id":1,"component_id":null,"jenis":"BARANG","status":"MENUNGGU","buyer_name":"...","harga":150000}]` | `curl -s http://localhost:3101/api/admin/orders -b "token=..."` |
+| 68 | GET | `/api/admin/users` | admin | Daftar pengguna sistem (`id, name, email, role, sub_tugas, created_at`; tanpa `password`) | `[{"id":1,"name":"Admin","email":"admin@revolt.id","role":"admin"}]` | `curl -s http://localhost:3101/api/admin/users -b "token=..."` |
+| 69 | PUT | `/api/admin/users/:id/role` | admin | Ubah role pengguna (`pengguna\|petugas\|driver\|admin`); tolak self-demote (409) | `{"message":"Role diperbarui","user":{"id":2,"role":"petugas"}}` | `curl -s -X PUT http://localhost:3101/api/admin/users/2/role -H "Content-Type: application/json" -b "token=..." -d '{"role":"petugas"}'` |
+| 70 | GET/POST/PUT/DELETE | `/api/admin/kategori` (`/:id`) | admin | CRUD master kategori + reload `memory.treesKategori` | `{"id":9,"name":"Laptop","parent_id":1,"level":1,"is_b3":0}` | `curl -s -X POST http://localhost:3101/api/admin/kategori -H "Content-Type: application/json" -b "token=..." -d '{"name":"Laptop","parent_id":1}'` |
+| 71 | GET/POST/PUT/DELETE | `/api/admin/nodes` (`/:id`) | admin | CRUD master node/wilayah + reload `memory.graph` & `memory._loadFleets()` | `{"id":"R9","nama":"Rumah Baru","tipe":"rumah","x":100,"y":120}` | `curl -s -X POST http://localhost:3101/api/admin/nodes -H "Content-Type: application/json" -b "token=..." -d '{"id":"R9","nama":"Rumah Baru","tipe":"rumah","x":100,"y":120}'` |
+| 72 | GET/POST/PUT/DELETE | `/api/admin/partners` (`/:id`) | admin | CRUD master mitra donasi (node harus bertipe `mitra`) | `{"id":1,"nama":"Yayasan Cahaya","node_id":"M1"}` | `curl -s -X POST http://localhost:3101/api/admin/partners -H "Content-Type: application/json" -b "token=..." -d '{"nama":"Yayasan Cahaya","node_id":"M1"}'` |
+
+**Halaman UI 10E:**
+- Admin: `/admin/keputusan.html`, `/admin/tayangan.html`, `/admin/pesanan.html`, `/admin/donasi.html`, `/admin/master.html`, `/admin/armada.html`, `/admin/pengguna.html`, `/admin/dampak.html`
+
+---
+
+## 14. Catatan Penting
 
 - **Semua role login mendapatkan token via `Set-Cookie: token=...`** pada respons login. Kirimkan ulang di request selanjutnya melalui header `Cookie: token=...`.
 - **Endpoint IoT scan** (`/api/iot/scan`) menggunakan `x-api-key` header, bukan JWT. Key dev: `IOT-SIM-001` (sudah terhash di database saat seeding).

@@ -21,10 +21,17 @@ const AVAILABLE_PAGES = {
     { href: '/', label: 'Beranda', id: 'nav-home' },
     { href: '/parts.html', label: 'Part', id: 'nav-parts' },
   ],
-  // Hanya admin yang punya halaman khusus di 10.0.
+  // 10E: halaman admin lengkap. 10F: lab struktur data.
   admin: [
-    { href: '/lab.html', label: 'Lab Struktur Data', id: 'nav-lab' },
+    { href: '/admin/keputusan.html', label: 'Keputusan', id: 'nav-admin-keputusan' },
+    { href: '/admin/tayangan.html', label: 'Tayangan & Part', id: 'nav-admin-tayangan' },
+    { href: '/admin/pesanan.html', label: 'Pesanan', id: 'nav-admin-pesanan' },
+    { href: '/admin/donasi.html', label: 'Donasi', id: 'nav-admin-donasi' },
+    { href: '/admin/master.html', label: 'Master Data', id: 'nav-admin-master' },
     { href: '/admin/armada.html', label: 'Armada & Peta', id: 'nav-admin-armada' },
+    { href: '/admin/pengguna.html', label: 'Pengguna', id: 'nav-admin-pengguna' },
+    { href: '/admin/dampak.html', label: 'Dashboard Dampak', id: 'nav-admin-dampak' },
+    { href: '/lab.html', label: 'Lab Struktur Data', id: 'nav-lab' },
   ],
   // Role lain: menu kosong di 10.0; tampilkan "Segera hadir" sebagai placeholder.
   // 10D: halaman petugas posko.

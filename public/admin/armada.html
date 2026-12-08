@@ -35,6 +35,26 @@
     </div>
 
     <div id="state-ready" class="hidden space-y-6">
+      <!-- Ringkasan status fleet -->
+      <section aria-label="Ringkasan status armada" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="bg-white border border-gray-200 rounded-xl p-3">
+          <p class="text-xs text-gray-500">Total Armada</p>
+          <p id="stat-total" class="mt-0.5 text-xl font-bold text-gray-900">0</p>
+        </div>
+        <div class="bg-white border border-gray-200 rounded-xl p-3">
+          <p class="text-xs text-gray-500">Armada IDLE</p>
+          <p id="stat-idle" class="mt-0.5 text-xl font-bold text-revolt-700">0</p>
+        </div>
+        <div class="bg-white border border-gray-200 rounded-xl p-3">
+          <p class="text-xs text-gray-500">Sedang Bertugas</p>
+          <p id="stat-busy" class="mt-0.5 text-xl font-bold text-amber-700">0</p>
+        </div>
+        <div class="bg-white border border-gray-200 rounded-xl p-3">
+          <p class="text-xs text-gray-500">Antrean Jemput</p>
+          <p id="stat-queue" class="mt-0.5 text-xl font-bold text-blue-700">0</p>
+        </div>
+      </section>
+
       <!-- Peta semua armada -->
       <section class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
         <div class="flex items-center justify-between gap-2 mb-2">
@@ -193,8 +213,13 @@
           '<tr><td colspan="5" class="px-4 py-4 text-center text-gray-400">Belum ada armada.</td></tr>';
 
         idleFleets = fleets.filter(f => f.status === 'IDLE');
+        const busyCount = fleets.filter(f => f.status === 'BERTUGAS').length;
 
         const menunggu = (Array.isArray(pickups) ? pickups : []).filter(p => p.status === 'MENUNGGU');
+        $('stat-total').textContent = String(fleets.length);
+        $('stat-idle').textContent = String(idleFleets.length);
+        $('stat-busy').textContent = String(busyCount);
+        $('stat-queue').textContent = String(menunggu.length);
         if (menunggu.length) {
           els.assignEmpty.classList.add('hidden');
           els.assignList.innerHTML = menunggu.map(assignCard).join('');
