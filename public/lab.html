@@ -1,207 +1,1032 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReVolt — Lab Struktur Data & Dampak</title>
-<style>
-  :root { --bg:#f6f7f9; --card:#fff; --line:#d9dde3; --ink:#16202b; --muted:#5f6b7a; --accent:#1f7a5a; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
-  header { padding:16px 20px; background:#12261f; color:#eaf5f0; }
-  header h1 { margin:0; font-size:18px; }
-  header p { margin:4px 0 0; font-size:12px; opacity:.75; }
-  main { padding:20px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); align-items:start; }
-  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  h2 { margin:0 0 10px; font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
-  button { font:inherit; padding:5px 10px; border:1px solid var(--line); background:#eef1f5; border-radius:6px; cursor:pointer; }
-  button:hover { background:#e3e8ef; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  input, select { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:6px; width:100%; }
-  .row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
-  .row > input, .row > select { flex:1 1 90px; width:auto; }
-  pre { margin:8px 0 0; padding:8px; background:#f2f4f7; border-radius:6px; font-size:12px; overflow:auto; max-height:180px; }
-  .kv { display:grid; grid-template-columns:1fr auto; gap:2px 10px; font-size:13px; }
-  .kv b { font-weight:600; }
-  .kv span { text-align:right; font-variant-numeric:tabular-nums; }
-  .warn { color:#a33; font-size:12px; }
-  table { width:100%; border-collapse:collapse; font-size:12px; }
-  th, td { text-align:left; padding:3px 4px; border-bottom:1px solid var(--line); }
-  td:last-child, th:last-child { text-align:right; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReVolt — Lab Struktur Data &amp; Dashboard Dampak</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            revolt: { 50: '#eef8f3', 100: '#d8efe2', 600: '#1f7a5a', 700: '#186048', 800: '#134c39' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .mono-num { font-variant-numeric: tabular-nums; }
+    .tree-children { border-left: 2px dashed #d1d5db; margin-left: 0.75rem; padding-left: 0.75rem; }
+  </style>
 </head>
-<body>
-<header>
-  <h1>ReVolt — Lab Struktur Data &amp; Dashboard Dampak</h1>
-  <p>Semua operasi di bawah memakai struktur data buatan sendiri di <code>src/structures/</code>. Butuh login admin.</p>
-</header>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+  <nav id="site-nav"></nav>
 
-<main>
-  <section>
-    <h2>1. Login admin</h2>
-    <div class="row"><input id="email" placeholder="email" value="admin@revolt.test"></div>
-    <div class="row"><input id="pass" type="password" placeholder="password" value="admin123"></div>
-    <div class="row"><button class="primary" onclick="login()">Login</button><button onclick="logout()">Logout</button></div>
-    <div id="authmsg" class="warn"></div>
-  </section>
-
-  <section>
-    <h2>2. Dashboard dampak (FR-47)</h2>
-    <button onclick="loadImpact()">Muat dampak</button>
-    <div id="impact" style="margin-top:10px"></div>
-  </section>
-
-  <section>
-    <h2>3. Stack</h2>
-    <div class="row"><input id="stackval" placeholder="nilai" value="A"><button onclick="stackOp('push')">push</button><button onclick="stackOp('pop')">pop</button><button onclick="stackOp('peek')">peek</button><button onclick="stackOp('clear')">clear</button></div>
-    <pre id="stackout">—</pre>
-  </section>
-
-  <section>
-    <h2>4. Queue</h2>
-    <div class="row"><input id="queueval" placeholder="nilai" value="X"><button onclick="queueOp('enqueue')">enqueue</button><button onclick="queueOp('dequeue')">dequeue</button><button onclick="queueOp('front')">front</button><button onclick="queueOp('clear')">clear</button></div>
-    <pre id="queueout">—</pre>
-  </section>
-
-  <section>
-    <h2>5. Linked List</h2>
-    <div class="row">
-      <select id="listtype"><option value="singly">Singly</option><option value="doubly">Doubly</option></select>
-      <input id="listval" placeholder="nilai" value="B">
-      <input id="listidx" type="number" placeholder="index" value="0" style="flex:0 0 70px">
+  <header class="bg-revolt-800 text-white">
+    <div class="max-w-7xl mx-auto px-4 py-5 sm:py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-bold">Lab Struktur Data &amp; Dashboard Dampak</h1>
+        <p class="text-revolt-100 text-xs sm:text-sm mt-1">
+          Visualisasi interaktif struktur data buatan sendiri di <code class="bg-revolt-700 px-1.5 py-0.5 rounded">src/structures/</code>. Khusus Admin.
+        </p>
+      </div>
+      <div id="header-auth-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-revolt-700 text-revolt-100 self-start sm:self-auto">
+        Memeriksa sesi…
+      </div>
     </div>
-    <div class="row">
-      <button onclick="listOp('insertHead')">insertHead</button>
-      <button onclick="listOp('insertTail')">insertTail</button>
-      <button onclick="listOp('insertAt')">insertAt</button>
-      <button onclick="listOp('deleteAt')">deleteAt</button>
-      <button onclick="listOp('search')">search</button>
-      <button onclick="listOp('clear')">clear</button>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Baris atas: Login Admin + Dashboard Dampak -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- 1. Login Admin -->
+      <section aria-labelledby="h-auth" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 id="h-auth" class="text-sm font-semibold uppercase tracking-wider text-gray-600">1. Login Admin</h2>
+          <span class="text-xs text-gray-400">POST /api/auth/login</span>
+        </div>
+        <form id="form-login" class="space-y-3">
+          <div>
+            <label for="email" class="block text-xs font-medium text-gray-700 mb-1">Email</label>
+            <input id="email" type="email" placeholder="admin@revolt.test" required
+              class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          </div>
+          <div>
+            <label for="pass" class="block text-xs font-medium text-gray-700 mb-1">Password</label>
+            <input id="pass" type="password" placeholder="Masukkan password" required
+              class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          </div>
+          <div class="flex gap-2">
+            <button type="submit" class="flex-1 px-3 py-2 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">
+              Login
+            </button>
+            <button type="button" id="btn-logout" class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50">
+              Logout
+            </button>
+          </div>
+        </form>
+        <div id="authmsg" role="status" aria-live="polite" class="mt-3 text-xs rounded-lg px-3 py-2 bg-gray-100 text-gray-700">
+          Memeriksa status login…
+        </div>
+      </section>
+
+      <!-- 2. Dashboard Dampak -->
+      <section aria-labelledby="h-impact" class="lg:col-span-2 bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h2 id="h-impact" class="text-sm font-semibold uppercase tracking-wider text-gray-600">2. Dashboard Dampak (FR-47)</h2>
+          <button type="button" id="btn-load-impact" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-50">
+            Muat ulang
+          </button>
+        </div>
+        <div id="impact" class="text-sm text-gray-600">Memuat data dampak…</div>
+      </section>
     </div>
-    <pre id="listout">—</pre>
-  </section>
 
-  <section>
-    <h2>6. Tree</h2>
-    <div class="row">
-      <input id="treeid" type="number" placeholder="id" value="2">
-      <input id="treeparent" type="number" placeholder="parentId" value="1">
-      <input id="treename" placeholder="nama" value="Cabang">
+    <!-- Grid Struktur Data: Stack & Queue -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- 3. Stack -->
+      <section aria-labelledby="h-stack" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="h-stack" class="text-sm font-semibold uppercase tracking-wider text-gray-600">3. Stack (LIFO)</h2>
+          <span id="stack-meta" class="text-xs text-gray-500 mono-num">Ukuran: 0</span>
+        </div>
+        <p class="text-xs text-gray-500 mb-3">Elemen terakhir yang masuk (push) berada di puncak dan keluar lebih dulu (pop).</p>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <input id="stackval" type="text" value="A" placeholder="Nilai" aria-label="Nilai stack"
+            class="flex-1 min-w-[100px] px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          <button type="button" data-stack="push" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">Push</button>
+          <button type="button" data-stack="pop" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-amber-600 text-white hover:bg-amber-700">Pop</button>
+          <button type="button" data-stack="peek" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-50">Peek</button>
+          <button type="button" data-stack="clear" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-white text-red-700 hover:bg-red-50">Clear</button>
+        </div>
+        <div id="stack-status" class="text-xs px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 mb-3">Siap.</div>
+        <div id="stack-visual" class="flex-1 min-h-[180px] flex flex-col justify-end items-center p-4 bg-gray-50 border border-dashed border-gray-300 rounded-lg">
+          <span class="text-xs text-gray-400">Memuat stack…</span>
+        </div>
+      </section>
+
+      <!-- 4. Queue -->
+      <section aria-labelledby="h-queue" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="h-queue" class="text-sm font-semibold uppercase tracking-wider text-gray-600">4. Queue (FIFO)</h2>
+          <span id="queue-meta" class="text-xs text-gray-500 mono-num">Ukuran: 0</span>
+        </div>
+        <p class="text-xs text-gray-500 mb-3">Elemen pertama yang masuk (enqueue di belakang) dilayani lebih dulu (dequeue dari depan).</p>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <input id="queueval" type="text" value="X" placeholder="Nilai" aria-label="Nilai queue"
+            class="flex-1 min-w-[100px] px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-revolt-600">
+          <button type="button" data-queue="enqueue" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">Enqueue</button>
+          <button type="button" data-queue="dequeue" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-amber-600 text-white hover:bg-amber-700">Dequeue</button>
+          <button type="button" data-queue="front" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-50">Front</button>
+          <button type="button" data-queue="clear" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-white text-red-700 hover:bg-red-50">Clear</button>
+        </div>
+        <div id="queue-status" class="text-xs px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 mb-3">Siap.</div>
+        <div id="queue-visual" class="flex-1 min-h-[180px] flex items-center overflow-x-auto p-4 bg-gray-50 border border-dashed border-gray-300 rounded-lg">
+          <span class="text-xs text-gray-400">Memuat queue…</span>
+        </div>
+      </section>
     </div>
-    <div class="row">
-      <button onclick="treeOp('insert')">insert</button>
-      <button onclick="treeOp('delete')">delete</button>
-      <button onclick="treeOp('traverse','dfs')">DFS</button>
-      <button onclick="treeOp('traverse','bfs')">BFS</button>
-      <button onclick="treeOp('get')">state</button>
+
+    <!-- 5. Linked List -->
+    <section aria-labelledby="h-list" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h2 id="h-list" class="text-sm font-semibold uppercase tracking-wider text-gray-600">5. Linked List (Singly &amp; Doubly)</h2>
+        <span id="list-meta" class="text-xs text-gray-500 mono-num">Singly · Ukuran: 0</span>
+      </div>
+      <p class="text-xs text-gray-500 mb-3">
+        Singly memakai pointer satu arah (<code class="bg-gray-100 px-1 rounded">next →</code>); Doubly memakai dua arah (<code class="bg-gray-100 px-1 rounded">← prev | next →</code>).
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-3">
+        <select id="listtype" aria-label="Jenis linked list" class="sm:col-span-3 px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white">
+          <option value="singly">Singly Linked List</option>
+          <option value="doubly">Doubly Linked List</option>
+        </select>
+        <input id="listval" type="text" value="B" placeholder="Nilai" aria-label="Nilai node"
+          class="sm:col-span-5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg">
+        <input id="listidx" type="number" value="0" min="0" placeholder="Index" aria-label="Index"
+          class="sm:col-span-4 px-3 py-1.5 text-sm border border-gray-300 rounded-lg">
+      </div>
+      <div class="flex flex-wrap gap-2 mb-3">
+        <button type="button" data-list="insertHead" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">Insert Awal</button>
+        <button type="button" data-list="insertAt" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">Insert Tengah (Index)</button>
+        <button type="button" data-list="insertTail" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">Insert Akhir</button>
+        <button type="button" data-list="deleteAt" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-amber-600 text-white hover:bg-amber-700">Delete (Index)</button>
+        <button type="button" data-list="search" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100">Search</button>
+        <button type="button" data-list="clear" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-white text-red-700 hover:bg-red-50">Clear</button>
+      </div>
+      <div id="list-status" class="text-xs px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 mb-3">Siap.</div>
+      <div id="list-visual" class="min-h-[110px] flex items-center overflow-x-auto p-4 bg-gray-50 border border-dashed border-gray-300 rounded-lg">
+        <span class="text-xs text-gray-400">Memuat linked list…</span>
+      </div>
+    </section>
+
+    <!-- Grid: Tree & Rekursif -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- 6. Tree -->
+      <section aria-labelledby="h-tree" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="h-tree" class="text-sm font-semibold uppercase tracking-wider text-gray-600">6. Tree (Hierarki, DFS &amp; BFS)</h2>
+          <span id="tree-meta" class="text-xs text-gray-500 mono-num">Node: 0</span>
+        </div>
+        <p class="text-xs text-gray-500 mb-3">Klik ikon ▸/▾ untuk expand/collapse cabang. Klik node untuk mengisi ID/Parent.</p>
+        <div class="grid grid-cols-3 gap-2 mb-2">
+          <input id="treeid" type="number" value="2" placeholder="ID Node" aria-label="ID Node"
+            class="px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg">
+          <input id="treeparent" type="number" value="1" placeholder="Parent ID" aria-label="Parent ID"
+            class="px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg">
+          <input id="treename" type="text" value="Cabang" placeholder="Nama" aria-label="Nama Node"
+            class="px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg">
+        </div>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <button type="button" id="btn-tree-insert" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">Tambah Node</button>
+          <button type="button" id="btn-tree-delete" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-amber-600 text-white hover:bg-amber-700">Hapus Node</button>
+          <button type="button" id="btn-tree-dfs" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-blue-300 bg-blue-50 text-blue-800 hover:bg-blue-100">DFS</button>
+          <button type="button" id="btn-tree-bfs" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100">BFS</button>
+          <button type="button" id="btn-tree-expand" class="px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white hover:bg-gray-50">Expand Semua</button>
+          <button type="button" id="btn-tree-collapse" class="px-2.5 py-1.5 text-xs rounded-lg border border-gray-300 bg-white hover:bg-gray-50">Collapse</button>
+        </div>
+        <div id="tree-status" class="text-xs px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 mb-3">Siap.</div>
+        <div id="tree-visual" class="p-3 bg-gray-50 border border-dashed border-gray-300 rounded-lg min-h-[160px] max-h-[280px] overflow-auto">
+          <span class="text-xs text-gray-400">Memuat tree…</span>
+        </div>
+        <div id="tree-traversal" class="mt-3 hidden p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs"></div>
+      </section>
+
+      <!-- 7. Rekursif -->
+      <section aria-labelledby="h-rec" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 id="h-rec" class="text-sm font-semibold uppercase tracking-wider text-gray-600">7. Rekursif pada Tree</h2>
+          <span class="text-xs text-gray-400">src/structures/recursion.js</span>
+        </div>
+        <p class="text-xs text-gray-500 mb-3">Menguji fungsi rekursif pada subtree contoh dan menampilkan langkah penjumlahan manual.</p>
+        <div class="p-3 mb-3 rounded-lg bg-gray-50 border border-gray-200 text-xs space-y-1">
+          <div class="font-semibold text-gray-700">Subtree Contoh di Server:</div>
+          <div class="pl-2 font-mono text-gray-700">• Node 10 (Root): berat = 5 kg, CO₂ = 12 kg, B3 = 0</div>
+          <div class="pl-6 font-mono text-gray-700">├─ Node 11: berat = 3 kg, CO₂ = 7 kg, B3 = 1</div>
+          <div class="pl-6 font-mono text-gray-700">└─ Node 12: berat = 2 kg, CO₂ = 5 kg, B3 = 0</div>
+        </div>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <button type="button" data-rec="totalBerat" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">totalBerat</button>
+          <button type="button" data-rec="totalCO2" class="px-3 py-1.5 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">totalCO2</button>
+          <button type="button" data-rec="adaB3Leluhur" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-50">adaB3Leluhur</button>
+          <button type="button" data-rec="hitungKategori" class="px-3 py-1.5 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-50">hitungKategori</button>
+        </div>
+        <div id="rec-visual" class="flex-1 p-3 bg-gray-50 border border-dashed border-gray-300 rounded-lg text-xs text-gray-700 space-y-2">
+          <span class="text-gray-400">Pilih salah satu fungsi rekursif di atas untuk melihat hasil &amp; langkah perhitungannya.</span>
+        </div>
+      </section>
     </div>
-    <pre id="treeout">—</pre>
-  </section>
 
-  <section>
-    <h2>7. Rekursif</h2>
-    <div class="row">
-      <button onclick="recOp('totalBerat')">totalBerat</button>
-      <button onclick="recOp('totalCO2')">totalCO2</button>
-      <button onclick="recOp('adaB3Leluhur')">adaB3Leluhur</button>
-      <button onclick="recOp('hitungKategori')">hitungKategori</button>
-    </div>
-    <pre id="recout">—</pre>
-  </section>
+    <!-- 8. Graph & Dijkstra -->
+    <section aria-labelledby="h-graph" class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h2 id="h-graph" class="text-sm font-semibold uppercase tracking-wider text-gray-600">8. Graph &amp; Jalur Terpendek (Dijkstra)</h2>
+        <span id="graph-meta" class="text-xs text-gray-500 mono-num">Simpul: 0</span>
+      </div>
+      <p class="text-xs text-gray-500 mb-3">Pilih simpul asal dan tujuan untuk menyorot jalur terpendek Dijkstra beserta jarak totalnya.</p>
 
-  <section>
-    <h2>8. Graph (Dijkstra)</h2>
-    <div class="row"><input id="gfrom" placeholder="dari" value="A"><input id="gto" placeholder="ke" value="C"></div>
-    <div class="row"><button onclick="graphOp('dijkstra')">dijkstra</button><button onclick="graphOp('get')">state</button></div>
-    <pre id="graphout">—</pre>
-  </section>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-5 space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="gfrom" class="block text-xs font-medium text-gray-700 mb-1">Asal</label>
+              <select id="gfrom" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white"></select>
+            </div>
+            <div>
+              <label for="gto" class="block text-xs font-medium text-gray-700 mb-1">Tujuan</label>
+              <select id="gto" class="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg bg-white"></select>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="btn-dijkstra" class="px-4 py-2 text-sm font-medium rounded-lg bg-revolt-600 text-white hover:bg-revolt-700">
+              Cari Jalur Dijkstra
+            </button>
+            <button type="button" id="btn-graph-reset" class="px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-50">
+              Reset Sorotan
+            </button>
+          </div>
+          <div id="graph-result" class="p-3 rounded-lg bg-gray-100 text-xs text-gray-700">
+            Pilih asal &amp; tujuan lalu klik <strong>Cari Jalur Dijkstra</strong>.
+          </div>
 
-  <section>
-    <h2>9. Snapshot semua struktur</h2>
-    <button onclick="loadState()">Muat snapshot</button>
-    <pre id="stateout">—</pre>
-  </section>
-</main>
+          <details class="border border-gray-200 rounded-lg p-3 bg-gray-50">
+            <summary class="text-xs font-medium text-gray-700 cursor-pointer">Tambah Simpul / Sisi (opsional)</summary>
+            <div class="mt-3 space-y-2">
+              <div class="flex gap-2">
+                <input id="g-new-node" type="text" placeholder="ID Simpul (mis. D)" class="flex-1 px-2.5 py-1.5 text-xs border border-gray-300 rounded-lg bg-white">
+                <button type="button" id="btn-add-node" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">Tambah Simpul</button>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                <input id="g-edge-from" type="text" placeholder="Dari" class="px-2 py-1.5 text-xs border border-gray-300 rounded-lg bg-white">
+                <input id="g-edge-to" type="text" placeholder="Ke" class="px-2 py-1.5 text-xs border border-gray-300 rounded-lg bg-white">
+                <input id="g-edge-dist" type="number" min="1" value="4" placeholder="km" class="px-2 py-1.5 text-xs border border-gray-300 rounded-lg bg-white">
+                <button type="button" id="btn-add-edge" class="px-2 py-1.5 text-xs font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-100">+ Sisi</button>
+              </div>
+            </div>
+          </details>
+        </div>
 
-<script>
-const show = (id, data) => { document.getElementById(id).textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2); };
+        <div class="lg:col-span-7 bg-gray-50 border border-gray-200 rounded-xl p-3">
+          <svg id="graph-svg" viewBox="0 0 520 280" class="w-full h-auto max-h-[280px]" role="img" aria-label="Visualisasi Graph Dijkstra"></svg>
+        </div>
+      </div>
+    </section>
 
-async function api(path, body) {
-  const res = await fetch(path, {
-    method: body ? 'POST' : 'GET',
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
-  return data;
-}
+    <!-- 9. Snapshot Semua Struktur -->
+    <details class="bg-white border border-gray-200 rounded-xl p-4 sm:p-5 shadow-sm">
+      <summary class="text-sm font-semibold uppercase tracking-wider text-gray-600 cursor-pointer flex items-center justify-between">
+        <span>9. Snapshot JSON Mentah (GET /api/lab/state)</span>
+        <button type="button" id="btn-load-state" class="px-3 py-1 text-xs font-medium rounded-lg border border-gray-300 bg-white hover:bg-gray-50 normal-case tracking-normal">
+          Muat snapshot
+        </button>
+      </summary>
+      <pre id="stateout" class="mt-3 p-3 bg-gray-100 rounded-lg text-xs overflow-auto max-h-64">—</pre>
+    </details>
+  </main>
 
-async function login() {
-  try {
-    await api('/api/auth/login', {
-      email: document.getElementById('email').value,
-      password: document.getElementById('pass').value,
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { setUser, clearUser } from '/js/auth.js';
+
+    renderNav();
+
+    // --- State lokal visualisasi ---
+    const state = {
+      stack: [],
+      queue: [],
+      singly: [],
+      doubly: [],
+      listHighlight: null,
+      treeNodes: [],
+      collapsedIds: new Set(),
+      treeTraversal: null,
+      // Graph edges awal sesuai src/services/lab.js initSampleData()
+      graphNodes: ['A', 'B', 'C'],
+      graphLabels: { A: 'Posko A', B: 'Posko B', C: 'Smelter C' },
+      graphEdges: [
+        { from: 'A', to: 'B', distance: 5 },
+        { from: 'B', to: 'C', distance: 3 },
+        { from: 'A', to: 'C', distance: 10 },
+      ],
+      dijkstraPath: null,
+      dijkstraDistance: null,
+    };
+
+    // --- Helper aman (anti-undefined / anti-XSS) ---
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+
+    const fmtVal = (v) => {
+      if (v === null || v === undefined) return '-';
+      if (typeof v === 'object') return JSON.stringify(v);
+      return String(v);
+    };
+
+    async function apiFetch(path, body) {
+      const res = await fetch(path, {
+        method: body !== undefined ? 'POST' : 'GET',
+        credentials: 'same-origin',
+        headers: body !== undefined ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+      const text = await res.text();
+      let data = {};
+      if (text) {
+        try { data = JSON.parse(text); } catch { data = { error: text }; }
+      }
+      if (!res.ok) {
+        const msg = (data && (data.error || data.message)) || ('HTTP ' + res.status);
+        throw new Error(String(msg));
+      }
+      return data;
+    }
+
+    function setAuthStatus(ok, text) {
+      const el = document.getElementById('authmsg');
+      const badge = document.getElementById('header-auth-badge');
+      el.textContent = text;
+      if (ok === true) {
+        el.className = 'mt-3 text-xs rounded-lg px-3 py-2 bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium';
+        badge.textContent = 'Login OK (Admin)';
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-600 text-white self-start sm:self-auto';
+      } else if (ok === false) {
+        el.className = 'mt-3 text-xs rounded-lg px-3 py-2 bg-red-50 text-red-800 border border-red-200';
+        badge.textContent = 'Belum Login Admin';
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-600 text-white self-start sm:self-auto';
+      } else {
+        el.className = 'mt-3 text-xs rounded-lg px-3 py-2 bg-gray-100 text-gray-700';
+        badge.textContent = 'Belum Login Admin';
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-revolt-700 text-revolt-100 self-start sm:self-auto';
+      }
+    }
+
+    // --- 1. Auth ---
+    async function doLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('pass').value;
+      try {
+        const data = await apiFetch('/api/auth/login', { email, password });
+        if (data && data.user) {
+          setUser(data.user);
+          renderNav();
+        }
+        if (data?.user?.role !== 'admin') {
+          setAuthStatus(false, `Login berhasil sebagai "${data?.user?.role || 'pengguna'}", tetapi Lab memerlukan role admin.`);
+          return;
+        }
+        setAuthStatus(true, `Login OK — ${data.user.name || data.user.email} (admin).`);
+        await Promise.all([loadImpact(), loadState()]);
+      } catch (err) {
+        setAuthStatus(false, 'Gagal login: ' + err.message);
+      }
+    }
+
+    async function doLogout() {
+      try {
+        await apiFetch('/api/auth/logout', {});
+      } catch { /* abaikan */ }
+      clearUser();
+      renderNav();
+      setAuthStatus(null, 'Logout berhasil. Silakan login kembali sebagai Admin.');
+    }
+
+    // --- 2. Dashboard Dampak ---
+    async function loadImpact() {
+      const el = document.getElementById('impact');
+      try {
+        const d = await apiFetch('/api/admin/impact');
+        const p = d.barang_per_program || {};
+        const stats = [
+          ['Penjualan', p.penjualan ?? 0],
+          ['Donasi', p.donasi ?? 0],
+          ['Service', p.service ?? 0],
+          ['Daur Ulang/Logam', p.daur_ulang_logam ?? 0],
+          ['Terjual', d.total_terjual ?? 0],
+          ['Didonasikan', d.total_didonasikan ?? 0],
+          ['Logam (kg)', d.kg_logam ?? 0],
+          ['Estimasi CO₂ (kg)', d.estimasi_co2_kg ?? 0],
+        ];
+        const cards = stats.map(([k, v]) => `
+          <div class="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
+            <div class="text-[11px] text-gray-500">${esc(k)}</div>
+            <div class="text-base font-bold text-gray-900 mono-num">${esc(v)}</div>
+          </div>
+        `).join('');
+
+        const cabangRows = (d.breakdown_rekursif_kategori || []).map((c) => `
+          <tr class="border-b border-gray-100">
+            <td class="py-1.5 pr-2">${esc(c.nama ?? c.name ?? c.kategori_id ?? '-')}</td>
+            <td class="py-1.5 px-2 text-right mono-num">${esc(c.jumlah_barang ?? 0)}</td>
+            <td class="py-1.5 pl-2 text-right mono-num">${esc(c.estimasi_co2_kg ?? 0)}</td>
+          </tr>
+        `).join('');
+
+        el.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">${cards}</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="border-b border-gray-200 text-gray-500">
+                  <th class="text-left py-1 pr-2">Cabang Kategori (Rekursif)</th>
+                  <th class="text-right py-1 px-2">Barang</th>
+                  <th class="text-right py-1 pl-2">CO₂ (kg)</th>
+                </tr>
+              </thead>
+              <tbody>${cabangRows || '<tr><td colspan="3" class="py-2 text-gray-400">Belum ada data kategori.</td></tr>'}</tbody>
+            </table>
+          </div>
+        `;
+      } catch (err) {
+        el.innerHTML = `<div class="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">Gagal memuat dampak: ${esc(err.message)}</div>`;
+      }
+    }
+
+    // --- 3. Stack ---
+    function renderStack() {
+      const box = document.getElementById('stack-visual');
+      const meta = document.getElementById('stack-meta');
+      meta.textContent = `Ukuran: ${state.stack.length}`;
+      if (state.stack.length === 0) {
+        box.innerHTML = '<div class="text-xs text-gray-400 py-8">Stack kosong (0 elemen)</div>';
+        return;
+      }
+      const itemsHtml = state.stack.map((val, idx) => {
+        const isTop = idx === 0;
+        return `
+          <div class="w-full max-w-xs flex items-center justify-between px-3 py-2 rounded-lg border text-sm font-medium ${
+            isTop ? 'bg-revolt-600 text-white border-revolt-700 shadow-sm' : 'bg-white text-gray-800 border-gray-300'
+          }">
+            <span class="truncate">${esc(fmtVal(val))}</span>
+            ${isTop ? '<span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/20 font-bold">TOP / PUNCAK</span>' : `<span class="text-[10px] text-gray-400 mono-num">#${state.stack.length - 1 - idx}</span>`}
+          </div>
+        `;
+      }).join('');
+      box.innerHTML = `
+        <div class="w-full flex flex-col items-center gap-1.5">
+          ${itemsHtml}
+          <div class="w-full max-w-xs border-t-2 border-gray-400 pt-1 text-center text-[10px] uppercase tracking-wider text-gray-400">Dasar Stack</div>
+        </div>
+      `;
+    }
+
+    async function stackOp(op) {
+      const status = document.getElementById('stack-status');
+      const val = document.getElementById('stackval').value;
+      try {
+        const res = await apiFetch(`/api/lab/stack/${op}`, op === 'push' ? { value: val } : {});
+        const full = await apiFetch('/api/lab/stack/get', {});
+        state.stack = full.items || [];
+        renderStack();
+        if (op === 'push') status.textContent = `Push "${fmtVal(val)}" → Puncak: "${fmtVal(res.top)}" (ukuran ${res.size}).`;
+        else if (op === 'pop') status.textContent = res.popped === null ? 'Stack kosong — pop mengembalikan null.' : `Pop → keluar dari puncak: "${fmtVal(res.popped)}" (sisa ${res.size}).`;
+        else if (op === 'peek') status.textContent = res.top === null ? 'Stack kosong — puncak null.' : `Peek → puncak saat ini: "${fmtVal(res.top)}".`;
+        else if (op === 'clear') status.textContent = 'Stack dikosongkan.';
+      } catch (err) {
+        status.textContent = 'Galat Stack: ' + err.message;
+      }
+    }
+
+    // --- 4. Queue ---
+    function renderQueue() {
+      const box = document.getElementById('queue-visual');
+      const meta = document.getElementById('queue-meta');
+      meta.textContent = `Ukuran: ${state.queue.length}`;
+      if (state.queue.length === 0) {
+        box.innerHTML = '<div class="w-full text-center text-xs text-gray-400">Queue kosong (0 elemen)</div>';
+        return;
+      }
+      const itemsHtml = state.queue.map((val, idx) => {
+        const isFront = idx === 0;
+        const isRear = idx === state.queue.length - 1;
+        const arrow = idx < state.queue.length - 1 ? '<span class="text-gray-400 font-bold px-1">→</span>' : '';
+        return `
+          <div class="flex items-center shrink-0">
+            <div class="px-3 py-2 rounded-lg border text-center min-w-[76px] ${
+              isFront ? 'bg-revolt-600 text-white border-revolt-700 shadow-sm' : 'bg-white text-gray-800 border-gray-300'
+            }">
+              <div class="text-sm font-semibold">${esc(fmtVal(val))}</div>
+              <div class="text-[10px] mt-0.5 ${isFront ? 'text-revolt-100' : 'text-gray-400'}">
+                ${isFront && isRear ? 'FRONT &amp; REAR' : isFront ? 'DEPAN (FRONT)' : isRear ? 'BELAKANG' : `#${idx}`}
+              </div>
+            </div>
+            ${arrow}
+          </div>
+        `;
+      }).join('');
+      box.innerHTML = `<div class="flex items-center gap-1">${itemsHtml}</div>`;
+    }
+
+    async function queueOp(op) {
+      const status = document.getElementById('queue-status');
+      const val = document.getElementById('queueval').value;
+      try {
+        const res = await apiFetch(`/api/lab/queue/${op}`, op === 'enqueue' ? { value: val } : {});
+        const full = await apiFetch('/api/lab/queue/get', {});
+        state.queue = full.items || [];
+        renderQueue();
+        if (op === 'enqueue') status.textContent = `Enqueue "${fmtVal(val)}" ke belakang (depan: "${fmtVal(res.front)}", ukuran ${res.size}).`;
+        else if (op === 'dequeue') status.textContent = res.dequeued === null ? 'Queue kosong — dequeue mengembalikan null.' : `Dequeue → keluar dari depan: "${fmtVal(res.dequeued)}" (sisa ${res.size}).`;
+        else if (op === 'front') status.textContent = res.front === null ? 'Queue kosong — front null.' : `Front → elemen terdepan: "${fmtVal(res.front)}".`;
+        else if (op === 'clear') status.textContent = 'Queue dikosongkan.';
+      } catch (err) {
+        status.textContent = 'Galat Queue: ' + err.message;
+      }
+    }
+
+    // --- 5. Linked List ---
+    function renderList() {
+      const type = document.getElementById('listtype').value;
+      const items = type === 'doubly' ? state.doubly : state.singly;
+      const box = document.getElementById('list-visual');
+      document.getElementById('list-meta').textContent = `${type === 'doubly' ? 'Doubly' : 'Singly'} · Ukuran: ${items.length}`;
+
+      if (items.length === 0) {
+        box.innerHTML = `<div class="w-full text-center text-xs text-gray-400">HEAD → null (${type === 'doubly' ? 'Doubly' : 'Singly'} List kosong)</div>`;
+        return;
+      }
+
+      const nodesHtml = items.map((val, idx) => {
+        const isMatch = state.listHighlight !== null && fmtVal(val) === fmtVal(state.listHighlight);
+        const isHead = idx === 0;
+        const isTail = idx === items.length - 1;
+        const arrow = idx < items.length - 1
+          ? (type === 'doubly'
+            ? '<span class="px-1.5 text-emerald-700 font-bold text-base" title="prev &amp; next">⇄</span>'
+            : '<span class="px-1.5 text-gray-500 font-bold text-base" title="next">→</span>')
+          : '<span class="px-1.5 text-gray-400 text-xs font-mono">→ null</span>';
+
+        return `
+          <div class="flex items-center shrink-0">
+            ${type === 'doubly' && isHead ? '<span class="px-1.5 text-gray-400 text-xs font-mono">null ←</span>' : ''}
+            <div class="rounded-lg border overflow-hidden shadow-xs ${
+              isMatch ? 'border-amber-500 ring-2 ring-amber-300 bg-amber-50' : 'border-gray-300 bg-white'
+            }">
+              <div class="px-2 py-0.5 text-[10px] font-medium flex items-center justify-between gap-2 ${
+                isHead ? 'bg-revolt-600 text-white' : 'bg-gray-100 text-gray-500'
+              }">
+                <span class="mono-num">[${idx}]</span>
+                <span>${isHead ? 'HEAD' : isTail ? 'TAIL' : ''}</span>
+              </div>
+              <div class="flex items-stretch text-xs">
+                ${type === 'doubly' ? '<div class="px-1.5 py-2 bg-gray-50 border-r border-gray-200 text-gray-400 font-mono" title="pointer prev">←p</div>' : ''}
+                <div class="px-3 py-2 font-semibold text-sm text-gray-900 min-w-[44px] text-center">${esc(fmtVal(val))}</div>
+                <div class="px-1.5 py-2 bg-gray-50 border-l border-gray-200 text-gray-400 font-mono" title="pointer next">n•</div>
+              </div>
+            </div>
+            ${arrow}
+          </div>
+        `;
+      }).join('');
+
+      box.innerHTML = `<div class="flex items-center">${nodesHtml}</div>`;
+    }
+
+    async function listOp(op) {
+      const type = document.getElementById('listtype').value;
+      const value = document.getElementById('listval').value;
+      const index = Number(document.getElementById('listidx').value);
+      const status = document.getElementById('list-status');
+      state.listHighlight = null;
+      try {
+        const res = await apiFetch(`/api/lab/list/${op}`, { type, value, index });
+        if (op === 'search') {
+          if (res.found !== null && res.found !== undefined) {
+            state.listHighlight = res.found;
+            status.textContent = `Search: ditemukan "${fmtVal(res.found)}" pada ${type} list.`;
+          } else {
+            status.textContent = `Search: nilai "${fmtVal(value)}" tidak ditemukan.`;
+          }
+        } else {
+          if (type === 'doubly') state.doubly = res.items || [];
+          else state.singly = res.items || [];
+          status.textContent = `Operasi ${op} berhasil pada ${type} list (ukuran: ${res.size ?? 0}).`;
+        }
+        renderList();
+      } catch (err) {
+        status.textContent = 'Galat Linked List: ' + err.message;
+      }
+    }
+
+    // --- 6. Tree ---
+    function renderTree() {
+      const box = document.getElementById('tree-visual');
+      const nodes = state.treeNodes || [];
+      document.getElementById('tree-meta').textContent = `Node: ${nodes.length}`;
+
+      if (nodes.length === 0) {
+        box.innerHTML = '<div class="text-xs text-gray-400">Tree kosong.</div>';
+        return;
+      }
+
+      const byParent = new Map();
+      let root = null;
+      for (const n of nodes) {
+        if (n.parent_id === null || n.parent_id === undefined) root = n;
+        const key = n.parent_id ?? '__root__';
+        if (!byParent.has(key)) byParent.set(key, []);
+        byParent.get(key).push(n);
+      }
+
+      function buildNodeHtml(node) {
+        const children = byParent.get(node.id) || [];
+        const hasChildren = children.length > 0;
+        const isCollapsed = state.collapsedIds.has(node.id);
+        const label = node.data?.nama ?? node.data?.name ?? `Node ${node.id}`;
+        const toggleBtn = hasChildren
+          ? `<button type="button" data-toggle-tree="${esc(node.id)}" class="w-5 h-5 inline-flex items-center justify-center rounded hover:bg-gray-200 text-gray-600 text-xs font-bold">${isCollapsed ? '▸' : '▾'}</button>`
+          : '<span class="w-5 h-5 inline-flex items-center justify-center text-gray-300 text-xs">•</span>';
+
+        const childrenHtml = hasChildren && !isCollapsed
+          ? `<div class="tree-children mt-1 space-y-1">${children.map(buildNodeHtml).join('')}</div>`
+          : '';
+
+        return `
+          <div>
+            <div class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white border border-transparent hover:border-gray-200">
+              ${toggleBtn}
+              <button type="button" data-pick-tree="${esc(node.id)}" class="text-left text-xs font-medium text-gray-800 hover:text-revolt-700">
+                <span class="px-1.5 py-0.5 rounded bg-revolt-100 text-revolt-800 font-mono text-[11px]">#${esc(node.id)}</span>
+                <span class="ml-1">${esc(label)}</span>
+              </button>
+              ${hasChildren && isCollapsed ? `<span class="text-[10px] text-gray-400">(${children.length} anak)</span>` : ''}
+            </div>
+            ${childrenHtml}
+          </div>
+        `;
+      }
+
+      box.innerHTML = root ? buildNodeHtml(root) : nodes.map(buildNodeHtml).join('');
+
+      box.querySelectorAll('[data-toggle-tree]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = Number(btn.getAttribute('data-toggle-tree'));
+          if (state.collapsedIds.has(id)) state.collapsedIds.delete(id);
+          else state.collapsedIds.add(id);
+          renderTree();
+        });
+      });
+
+      box.querySelectorAll('[data-pick-tree]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-pick-tree');
+          document.getElementById('treeparent').value = id;
+          document.getElementById('treeid').value = id;
+        });
+      });
+    }
+
+    async function treeOp(op, method) {
+      const status = document.getElementById('tree-status');
+      const travBox = document.getElementById('tree-traversal');
+      const id = Number(document.getElementById('treeid').value);
+      const parentId = Number(document.getElementById('treeparent').value) || null;
+      const nama = document.getElementById('treename').value.trim() || `Node ${id}`;
+      try {
+        if (op === 'traverse') {
+          const res = await apiFetch('/api/lab/tree/traverse', { method });
+          const list = res.traversal || [];
+          travBox.classList.remove('hidden');
+          travBox.innerHTML = `
+            <div class="font-semibold text-blue-900 mb-1.5">Urutan ${method.toUpperCase()} (${list.length} node):</div>
+            <div class="flex flex-wrap items-center gap-1">
+              ${list.map((n, i) => `
+                <span class="px-2 py-0.5 rounded bg-white border border-blue-200 font-mono text-[11px]">
+                  #${esc(n.id)} ${esc(n.data?.nama ?? n.data?.name ?? '')}
+                </span>
+                ${i < list.length - 1 ? '<span class="text-blue-400">→</span>' : ''}
+              `).join('')}
+            </div>
+          `;
+          status.textContent = `Traversal ${method.toUpperCase()} selesai (${list.length} node).`;
+        } else {
+          await apiFetch(`/api/lab/tree/${op}`, op === 'insert' ? { id, parentId, data: { nama } } : { id });
+          const full = await apiFetch('/api/lab/tree/get', {});
+          state.treeNodes = full.nodes || [];
+          renderTree();
+          status.textContent = op === 'insert'
+            ? `Node #${id} ("${nama}") ditambahkan di bawah parent #${parentId ?? 'root'}.`
+            : `Node #${id} (beserta subtree) dihapus.`;
+        }
+      } catch (err) {
+        status.textContent = 'Galat Tree: ' + err.message;
+      }
+    }
+
+    // --- 7. Rekursif ---
+    async function recOp(op) {
+      const box = document.getElementById('rec-visual');
+      try {
+        const res = await apiFetch(`/api/lab/recursion/${op}`, {});
+        let title = '';
+        let resultText = '';
+        let steps = [];
+
+        if (op === 'totalBerat') {
+          title = 'totalBerat(root)';
+          resultText = `${res.total_berat ?? 0} kg`;
+          steps = [
+            '1. Base case Node 11 (tanpa anak): totalBerat(11) = 3 kg',
+            '2. Base case Node 12 (tanpa anak): totalBerat(12) = 2 kg',
+            '3. Recursive case Node 10: 5 + totalBerat(11) + totalBerat(12) = 5 + 3 + 2 = 10 kg',
+          ];
+        } else if (op === 'totalCO2') {
+          title = 'totalCO2(root)';
+          resultText = `${res.total_co2 ?? 0} kg CO₂`;
+          steps = [
+            '1. Base case Node 11 (tanpa anak): totalCO2(11) = 7 kg',
+            '2. Base case Node 12 (tanpa anak): totalCO2(12) = 5 kg',
+            '3. Recursive case Node 10: 12 + totalCO2(11) + totalCO2(12) = 12 + 7 + 5 = 24 kg',
+          ];
+        } else if (op === 'adaB3Leluhur') {
+          title = 'adaB3Leluhur(node)';
+          resultText = `child1 (Node 11): ${res.ada_b3_child1 ? 'true (B3)' : 'false'} · root (Node 10): ${res.ada_b3_root ? 'true' : 'false'}`;
+          steps = [
+            '1. Node 11 punya is_b3 = 1 → base case langsung mengembalikan true.',
+            '2. Node 10 punya is_b3 = 0 dan parent = null → base case mengembalikan false.',
+          ];
+        } else if (op === 'hitungKategori') {
+          title = 'hitungBarangPerKategori(root, sampleItems)';
+          resultText = `${res.count ?? 0} barang`;
+          steps = [
+            'Sample items: [{category_id: 11}, {category_id: 12}, {category_id: 11}]',
+            '1. Node 11 cocok 2 item → hitung(11) = 2',
+            '2. Node 12 cocok 1 item → hitung(12) = 1',
+            '3. Node 10 cocok 0 item + anak = 0 + 2 + 1 = 3 barang',
+          ];
+        }
+
+        box.innerHTML = `
+          <div class="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+            <div class="font-semibold">${esc(title)}</div>
+            <div class="text-base font-bold mt-0.5 mono-num">Hasil API: ${esc(resultText)}</div>
+          </div>
+          <div class="space-y-1 text-gray-700">
+            <div class="font-semibold">Langkah Penjumlahan Manual:</div>
+            ${steps.map((s) => `<div class="pl-2 font-mono text-[11px]">${esc(s)}</div>`).join('')}
+          </div>
+        `;
+      } catch (err) {
+        box.innerHTML = `<div class="text-red-700">Galat Rekursif: ${esc(err.message)}</div>`;
+      }
+    }
+
+    // --- 8. Graph & Dijkstra (SVG) ---
+    function getNodePositions(nodes) {
+      const preset = {
+        A: { x: 110, y: 195 },
+        B: { x: 260, y: 65 },
+        C: { x: 410, y: 195 },
+      };
+      const pos = {};
+      const extra = [];
+      for (const id of nodes) {
+        if (preset[id]) pos[id] = preset[id];
+        else extra.push(id);
+      }
+      extra.forEach((id, i) => {
+        const angle = (Math.PI * 2 * i) / Math.max(extra.length, 1) - Math.PI / 2;
+        pos[id] = {
+          x: Math.round(260 + 185 * Math.cos(angle)),
+          y: Math.round(145 + 100 * Math.sin(angle)),
+        };
+      });
+      return pos;
+    }
+
+    function syncGraphSelects() {
+      const fromSel = document.getElementById('gfrom');
+      const toSel = document.getElementById('gto');
+      const curFrom = fromSel.value || 'A';
+      const curTo = toSel.value || (state.graphNodes.includes('C') ? 'C' : state.graphNodes[0] || '');
+      const opts = state.graphNodes.map((id) => {
+        const label = state.graphLabels[id] ? `${id} (${state.graphLabels[id]})` : id;
+        return `<option value="${esc(id)}">${esc(label)}</option>`;
+      }).join('');
+      fromSel.innerHTML = opts;
+      toSel.innerHTML = opts;
+      if (state.graphNodes.includes(curFrom)) fromSel.value = curFrom;
+      if (state.graphNodes.includes(curTo)) toSel.value = curTo;
+    }
+
+    function renderGraph() {
+      const svg = document.getElementById('graph-svg');
+      const nodes = state.graphNodes || [];
+      document.getElementById('graph-meta').textContent = `Simpul: ${nodes.length} · Sisi: ${state.graphEdges.length}`;
+      syncGraphSelects();
+
+      if (nodes.length === 0) {
+        svg.innerHTML = '<text x="260" y="140" text-anchor="middle" fill="#9ca3af" font-size="13">Graph kosong</text>';
+        return;
+      }
+
+      const pos = getNodePositions(nodes);
+      const path = state.dijkstraPath || [];
+      const pathEdgeSet = new Set();
+      for (let i = 0; i < path.length - 1; i++) {
+        pathEdgeSet.add(`${path[i]}->${path[i + 1]}`);
+        pathEdgeSet.add(`${path[i + 1]}->${path[i]}`);
+      }
+      const pathNodeSet = new Set(path);
+
+      const edgesSvg = state.graphEdges.map((e) => {
+        const p1 = pos[e.from];
+        const p2 = pos[e.to];
+        if (!p1 || !p2) return '';
+        const active = pathEdgeSet.has(`${e.from}->${e.to}`);
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y + p2.y) / 2;
+        return `
+          <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"
+            stroke="${active ? '#059669' : '#cbd5e1'}"
+            stroke-width="${active ? 5 : 2.5}"
+            stroke-linecap="round" />
+          <rect x="${mx - 14}" y="${my - 11}" width="28" height="20" rx="6"
+            fill="${active ? '#ecfdf5' : '#ffffff'}"
+            stroke="${active ? '#059669' : '#cbd5e1'}" />
+          <text x="${mx}" y="${my + 3}" text-anchor="middle"
+            fill="${active ? '#065f46' : '#475569'}"
+            font-size="11" font-weight="700">${esc(e.distance)}</text>
+        `;
+      }).join('');
+
+      const nodesSvg = nodes.map((id) => {
+        const p = pos[id];
+        const active = pathNodeSet.has(id);
+        const isStart = path.length > 0 && path[0] === id;
+        const isEnd = path.length > 0 && path[path.length - 1] === id;
+        const fill = isStart ? '#059669' : isEnd ? '#2563eb' : active ? '#10b981' : '#ffffff';
+        const stroke = active ? '#065f46' : '#475569';
+        const textFill = active ? '#ffffff' : '#0f172a';
+        const sub = state.graphLabels[id] || '';
+        return `
+          <g>
+            <circle cx="${p.x}" cy="${p.y}" r="22" fill="${fill}" stroke="${stroke}" stroke-width="2.5" />
+            <text x="${p.x}" y="${p.y + 4}" text-anchor="middle" fill="${textFill}" font-size="13" font-weight="700">${esc(id)}</text>
+            ${sub ? `<text x="${p.x}" y="${p.y + 38}" text-anchor="middle" fill="#475569" font-size="11">${esc(sub)}</text>` : ''}
+          </g>
+        `;
+      }).join('');
+
+      svg.innerHTML = edgesSvg + nodesSvg;
+    }
+
+    async function runDijkstra() {
+      const from = document.getElementById('gfrom').value;
+      const to = document.getElementById('gto').value;
+      const box = document.getElementById('graph-result');
+      try {
+        const res = await apiFetch('/api/lab/graph/dijkstra', { from, to });
+        if (!res.path || res.path.length === 0 || res.distance === null || res.distance === undefined) {
+          state.dijkstraPath = null;
+          state.dijkstraDistance = null;
+          box.className = 'p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900';
+          box.textContent = `Tidak ada jalur yang menghubungkan ${from} ke ${to}.`;
+        } else {
+          state.dijkstraPath = res.path;
+          state.dijkstraDistance = res.distance;
+          box.className = 'p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900';
+          box.innerHTML = `
+            <div><strong>Jalur Terpendek:</strong> ${esc(res.path.join(' → '))}</div>
+            <div class="mt-0.5 mono-num"><strong>Jarak Total:</strong> ${esc(res.distance)} km</div>
+          `;
+        }
+        renderGraph();
+      } catch (err) {
+        box.className = 'p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800';
+        box.textContent = 'Galat Dijkstra: ' + err.message;
+      }
+    }
+
+    async function addGraphNode() {
+      const id = document.getElementById('g-new-node').value.trim();
+      if (!id) return;
+      const box = document.getElementById('graph-result');
+      try {
+        const res = await apiFetch('/api/lab/graph/addNode', { node: id });
+        state.graphNodes = res.nodes || state.graphNodes;
+        document.getElementById('g-new-node').value = '';
+        renderGraph();
+        box.textContent = `Simpul "${id}" ditambahkan.`;
+      } catch (err) {
+        box.textContent = 'Galat tambah simpul: ' + err.message;
+      }
+    }
+
+    async function addGraphEdge() {
+      const from = document.getElementById('g-edge-from').value.trim();
+      const to = document.getElementById('g-edge-to').value.trim();
+      const distance = Number(document.getElementById('g-edge-dist').value);
+      const box = document.getElementById('graph-result');
+      try {
+        await apiFetch('/api/lab/graph/addEdge', { from, to, distance });
+        const existing = state.graphEdges.find(
+          (e) => (e.from === from && e.to === to) || (e.from === to && e.to === from)
+        );
+        if (existing) existing.distance = distance;
+        else state.graphEdges.push({ from, to, distance });
+        renderGraph();
+        box.textContent = `Sisi ${from} ↔ ${to} (${distance} km) ditambahkan.`;
+      } catch (err) {
+        box.textContent = 'Galat tambah sisi: ' + err.message;
+      }
+    }
+
+    // --- 9. Snapshot Semua Struktur ---
+    async function loadState() {
+      const out = document.getElementById('stateout');
+      try {
+        const data = await apiFetch('/api/lab/state');
+        out.textContent = JSON.stringify(data, null, 2);
+
+        state.stack = data.stack || [];
+        state.queue = data.queue || [];
+        state.singly = data.singly_list || [];
+        state.doubly = data.doubly_list || [];
+        state.treeNodes = data.tree?.nodes || [];
+        if (Array.isArray(data.graph?.nodes) && data.graph.nodes.length > 0) {
+          state.graphNodes = data.graph.nodes;
+        }
+
+        renderStack();
+        renderQueue();
+        renderList();
+        renderTree();
+        renderGraph();
+        return true;
+      } catch (err) {
+        out.textContent = 'Galat memuat snapshot: ' + err.message;
+        return false;
+      }
+    }
+
+    // --- Event Listeners ---
+    document.getElementById('form-login').addEventListener('submit', doLogin);
+    document.getElementById('btn-logout').addEventListener('click', doLogout);
+    document.getElementById('btn-load-impact').addEventListener('click', loadImpact);
+    document.getElementById('btn-load-state').addEventListener('click', loadState);
+
+    document.querySelectorAll('[data-stack]').forEach((b) =>
+      b.addEventListener('click', () => stackOp(b.getAttribute('data-stack')))
+    );
+    document.querySelectorAll('[data-queue]').forEach((b) =>
+      b.addEventListener('click', () => queueOp(b.getAttribute('data-queue')))
+    );
+    document.querySelectorAll('[data-list]').forEach((b) =>
+      b.addEventListener('click', () => listOp(b.getAttribute('data-list')))
+    );
+    document.getElementById('listtype').addEventListener('change', () => {
+      state.listHighlight = null;
+      renderList();
     });
-    document.getElementById('authmsg').textContent = 'Login OK.';
-    loadImpact(); loadState();
-  } catch (e) { document.getElementById('authmsg').textContent = 'Gagal login: ' + e.message; }
-}
-async function logout() { await fetch('/api/auth/logout', { method: 'POST' }); document.getElementById('authmsg').textContent = 'Logout.'; }
 
-async function loadImpact() {
-  try {
-    const d = await api('/api/admin/impact');
-    const p = d.barang_per_program;
-    const rows = [
-      ['Barang penjualan', p.penjualan], ['Barang donasi', p.donasi],
-      ['Barang service', p.service], ['Barang daur ulang/logam', p.daur_ulang_logam],
-      ['Terjual', d.total_terjual], ['Didonasikan', d.total_didonasikan],
-      ['Logam (kg)', d.kg_logam], ['Estimasi CO₂ (kg)', d.estimasi_co2_kg],
-    ].map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
-    const cabang = d.breakdown_rekursif_kategori.map(c =>
-      `<tr><td>${c.nama}</td><td>${c.jumlah_barang}</td><td>${c.estimasi_co2_kg}</td></tr>`).join('');
-    document.getElementById('impact').innerHTML =
-      `<div class="kv">${rows}</div>` +
-      `<table><thead><tr><th>Cabang kategori</th><th>Barang</th><th>CO₂ (kg)</th></tr></thead><tbody>${cabang}</tbody></table>`;
-  } catch (e) { document.getElementById('impact').textContent = 'Error: ' + e.message; }
-}
+    document.getElementById('btn-tree-insert').addEventListener('click', () => treeOp('insert'));
+    document.getElementById('btn-tree-delete').addEventListener('click', () => treeOp('delete'));
+    document.getElementById('btn-tree-dfs').addEventListener('click', () => treeOp('traverse', 'dfs'));
+    document.getElementById('btn-tree-bfs').addEventListener('click', () => treeOp('traverse', 'bfs'));
+    document.getElementById('btn-tree-expand').addEventListener('click', () => { state.collapsedIds.clear(); renderTree(); });
+    document.getElementById('btn-tree-collapse').addEventListener('click', () => {
+      for (const n of state.treeNodes) {
+        if (n.parent_id !== null) state.collapsedIds.add(n.id);
+      }
+      renderTree();
+    });
 
-const labPost = (structure, op, body = {}) => api(`/api/lab/${structure}/${op}`, body);
+    document.querySelectorAll('[data-rec]').forEach((b) =>
+      b.addEventListener('click', () => recOp(b.getAttribute('data-rec')))
+    );
 
-async function stackOp(op) { try { show('stackout', await labPost('stack', op, { value: document.getElementById('stackval').value })); } catch (e) { show('stackout', e.message); } }
-async function queueOp(op) { try { show('queueout', await labPost('queue', op, { value: document.getElementById('queueval').value })); } catch (e) { show('queueout', e.message); } }
-async function listOp(op) {
-  try {
-    show('listout', await labPost('list', op, {
-      type: document.getElementById('listtype').value,
-      value: document.getElementById('listval').value,
-      index: Number(document.getElementById('listidx').value),
-    }));
-  } catch (e) { show('listout', e.message); }
-}
-async function treeOp(op, method) {
-  try {
-    show('treeout', await labPost('tree', op, {
-      id: Number(document.getElementById('treeid').value),
-      parentId: Number(document.getElementById('treeparent').value) || null,
-      data: { nama: document.getElementById('treename').value },
-      method,
-    }));
-  } catch (e) { show('treeout', e.message); }
-}
-async function recOp(op) { try { show('recout', await labPost('recursion', op)); } catch (e) { show('recout', e.message); } }
-async function graphOp(op) {
-  try {
-    show('graphout', await labPost('graph', op, {
-      from: document.getElementById('gfrom').value,
-      to: document.getElementById('gto').value,
-    }));
-  } catch (e) { show('graphout', e.message); }
-}
-async function loadState() { try { show('stateout', await api('/api/lab/state')); } catch (e) { show('stateout', e.message); } }
+    document.getElementById('btn-dijkstra').addEventListener('click', runDijkstra);
+    document.getElementById('btn-graph-reset').addEventListener('click', () => {
+      state.dijkstraPath = null;
+      state.dijkstraDistance = null;
+      document.getElementById('graph-result').className = 'p-3 rounded-lg bg-gray-100 text-xs text-gray-700';
+      document.getElementById('graph-result').textContent = 'Sorotan jalur direset.';
+      renderGraph();
+    });
+    document.getElementById('btn-add-node').addEventListener('click', addGraphNode);
+    document.getElementById('btn-add-edge').addEventListener('click', addGraphEdge);
 
-loadImpact();
-</script>
+    // --- Inisialisasi awal ---
+    (async function init() {
+      renderStack();
+      renderQueue();
+      renderList();
+      renderTree();
+      renderGraph();
+
+      const ok = await loadState();
+      if (ok) {
+        setAuthStatus(true, 'Login OK (sesi Admin aktif).');
+        await loadImpact();
+      } else {
+        setAuthStatus(null, 'Belum login sebagai Admin. Klik Login untuk masuk dan menguji struktur data.');
+        document.getElementById('impact').innerHTML = '<div class="text-xs text-gray-500">Login sebagai Admin untuk melihat Dashboard Dampak.</div>';
+      }
+    })();
+  </script>
 </body>
 </html>
