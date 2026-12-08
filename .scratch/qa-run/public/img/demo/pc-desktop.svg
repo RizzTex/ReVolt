@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
-  <rect width="400" height="300" fill="#f3f4f6"/>
-  <rect x="50" y="40" width="300" height="180" rx="4" fill="#111827"/>
-  <rect x="60" y="50" width="280" height="150" rx="2" fill="#1e3a8a"/>
-  <rect x="150" y="220" width="100" height="14" rx="4" fill="#374151"/>
-  <rect x="100" y="250" width="200" height="12" rx="4" fill="#4b5563"/>
-  <text x="200" y="280" font-family="system-ui" font-size="14" fill="#9ca3af" text-anchor="middle">PC Desktop Demo</text>
-</svg>

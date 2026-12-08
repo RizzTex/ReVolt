@@ -1,23 +1,62 @@
+# =========================================================
 # Dependensi
+# =========================================================
 node_modules/
 
-# Environment & rahasia
+# =========================================================
+# Environment & rahasia (jangan pernah di-push)
+# =========================================================
 .env
 .env.local
 .env.*.local
 
-# Database SQLite (skema ada di db/schema.sql, data tidak di-commit)
+# =========================================================
+# Database & data lokal
+# =========================================================
 *.sqlite
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
+*.db
+/data/
+/test-revolt.db
 
-# Isi folder uploads (hanya penanda folder yang di-commit)
+# =========================================================
+# Berkas sesi, header, dan cookie hasil pengujian
+# =========================================================
+/cookies.txt
+/headers.txt
+*.cookies
+*.cookie
+
+# =========================================================
+# Berkas debug, eksperimen, dan test sekali pakai di root
+# (unit test resmi tetap ada di folder /test)
+# =========================================================
+/debug-*.mjs
+/test-*.mjs
+/test_*.mjs
+/test_tahap6_manual.js
+
+# =========================================================
+# Artefak QA, screenshot, log, dan folder scratch
+# =========================================================
+/.scratch/
+/graphify-out/
+*.log
+
+# =========================================================
+# Unggahan pengguna (hanya penanda folder yang di-commit)
+# =========================================================
 uploads/*
 !uploads/.gitkeep
 
+# =========================================================
 # Sampah editor/OS
+# =========================================================
 .DS_Store
-*.log
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
