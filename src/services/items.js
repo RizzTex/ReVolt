@@ -155,8 +155,15 @@ export class ItemsService {
   receiveAtPosko(userId, itemId) {
     const item = this.db.prepare('SELECT * FROM items WHERE id = ?').get(itemId);
     if (!item) throw new Error('Barang tidak ditemukan');
-    if (item.cara_serah !== 'antar_jemput') throw new Error('Barang ini tidak melalui penjemputan');
-    if (!['DIAJUKAN', 'MENUNGGU_JEMPUT', 'DIANTAR_SENDIRI', 'TIBA_DI_POSKO'].includes(item.status)) {
+    const allowedByCaraSerah = {
+      antar_jemput: ['DIAJUKAN', 'MENUNGGU_JEMPUT', 'TIBA_DI_POSKO'],
+      antar_sendiri: ['DIAJUKAN', 'DIANTAR_SENDIRI'],
+    };
+    const allowedStatuses = allowedByCaraSerah[item.cara_serah];
+    if (!allowedStatuses) {
+      throw new Error(`Cara serah tidak sah untuk penerimaan: ${item.cara_serah}`);
+    }
+    if (!allowedStatuses.includes(item.status)) {
       throw new Error(`Status tidak valid untuk penerimaan: ${item.status}`);
     }
 
@@ -234,15 +241,25 @@ export class ItemsService {
   // 6. LIST BARANG MENUNGGU PENGECEKAN (Petugas Posko)
   // GET /api/petugas/barang?status=DITERIMA_POSKO,ANTRE_PENGECEKAN
   // ==========================================
-  getItemsForInspection() {
+  getItemsForInspection(status) {
+    let statuses = ['DITERIMA_POSKO', 'ANTRE_PENGECEKAN'];
+    if (status !== undefined && status !== null && String(status).trim() !== '') {
+      const raw = Array.isArray(status) ? status : [status];
+      const parsed = raw
+        .flatMap(s => String(s).split(','))
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (parsed.length > 0) statuses = parsed;
+    }
+    const placeholders = statuses.map(() => '?').join(', ');
     return this.db.prepare(`
       SELECT i.*, c.name as kategori_name,
              (SELECT url_foto FROM item_photos WHERE item_id = i.id AND urutan = 0) as foto_utama
       FROM items i
       JOIN trees_kategori c ON i.kategori_id = c.id
-      WHERE i.status IN ('DITERIMA_POSKO', 'ANTRE_PENGECEKAN')
+      WHERE i.status IN (${placeholders})
       ORDER BY i.updated_at ASC
-    `).all();
+    `).all(...statuses);
   }
 
   // ==========================================

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Antrean Pengecekan — ReVolt</title>
+  <meta name="description" content="Daftar antrean barang yang menunggu pengecekan petugas posko.">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: {
+      revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
+    }}}};
+  </script>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
+  <nav id="site-nav"></nav>
+
+  <header class="bg-revolt-700 text-white">
+    <div class="max-w-4xl mx-auto px-4 py-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold">Antrean Pengecekan</h1>
+          <p class="mt-1 text-revolt-100 text-sm">Urutan FIFO barang yang siap diperiksa dan diisi hasil inspeksinya.</p>
+        </div>
+        <a href="/petugas/konfirmasi.html" class="px-3 py-2 rounded-lg bg-revolt-800 hover:bg-revolt-600 text-white text-xs sm:text-sm font-medium">← Konfirmasi Posko</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-5 sm:py-8 w-full flex-1 space-y-5">
+    <div class="flex items-center justify-between gap-2">
+      <p id="queue-count" class="text-sm text-gray-600"></p>
+      <button id="btn-refresh" type="button" class="px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50">Muat ulang</button>
+    </div>
+
+    <div id="state-loading" role="status" aria-live="polite" class="py-14 text-center">
+      <div class="inline-block w-8 h-8 border-4 border-revolt-100 border-t-revolt-600 rounded-full animate-spin" aria-hidden="true"></div>
+      <p class="mt-3 text-sm text-gray-600">Memuat antrean pengecekan…</p>
+    </div>
+
+    <div id="state-error" role="alert" class="hidden bg-red-50 border border-red-200 rounded-xl p-5 text-center">
+      <p class="font-semibold text-red-800">Gagal memuat antrean</p>
+      <p id="error-message" class="mt-1 text-sm text-red-700"></p>
+      <button id="btn-coba-lagi" type="button" class="mt-4 px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-medium hover:bg-red-800">Coba lagi</button>
+    </div>
+
+    <div id="state-empty" class="hidden bg-white border border-gray-200 rounded-xl p-8 text-center">
+      <p class="font-semibold text-gray-800">Antrean pengecekan kosong</p>
+      <p class="mt-1 text-sm text-gray-500">Masukkan barang dari halaman Konfirmasi Penerimaan Posko terlebih dahulu.</p>
+      <a href="/petugas/konfirmasi.html" class="mt-4 inline-block px-4 py-2 rounded-lg bg-revolt-600 text-white text-sm font-medium hover:bg-revolt-700">Buka Konfirmasi Posko</a>
+    </div>
+
+    <section id="state-ready" class="hidden" aria-label="Antrean pengecekan">
+      <ol id="queue-list" class="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 shadow-sm"></ol>
+    </section>
+  </main>
+
+  <script type="module">
+    import { renderNav } from '/js/nav.js';
+    import { requireRole } from '/js/auth.js';
+    import { get } from '/js/api.js';
+
+    renderNav();
+    if (!requireRole(['petugas', 'admin'])) throw new Error('redirect');
+
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      loading: $('state-loading'),
+      error: $('state-error'),
+      errorMsg: $('error-message'),
+      retry: $('btn-coba-lagi'),
+      empty: $('state-empty'),
+      ready: $('state-ready'),
+      list: $('queue-list'),
+      count: $('queue-count'),
+      refresh: $('btn-refresh'),
+    };
+
+    function esc(v) {
+      return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+
+    function setTampil(mode) {
+      els.loading.classList.toggle('hidden', mode !== 'loading');
+      els.error.classList.toggle('hidden', mode !== 'error');
+      els.empty.classList.toggle('hidden', mode !== 'empty');
+      els.ready.classList.toggle('hidden', mode !== 'ready');
+    }
+
+    async function muat() {
+      setTampil('loading');
+      els.count.textContent = '';
+      try {
+        const [queue, items] = await Promise.all([
+          get('/api/petugas/antrean-cek'),
+          get('/api/petugas/barang?status=ANTRE_PENGECEKAN'),
+        ]);
+
+        const byId = new Map((Array.isArray(items) ? items : []).map(i => [Number(i.id), i]));
+        const list = Array.isArray(queue) && queue.length > 0
+          ? queue.map(q => ({
+              item_id: Number(q.item_id ?? q.id),
+              judul: q.judul || byId.get(Number(q.item_id ?? q.id))?.judul || 'Barang tanpa judul',
+              kategori_name: byId.get(Number(q.item_id ?? q.id))?.kategori_name || '',
+              foto_utama: byId.get(Number(q.item_id ?? q.id))?.foto_utama || '',
+            }))
+          : (Array.isArray(items) ? items.map(i => ({
+              item_id: Number(i.id),
+              judul: i.judul || 'Barang tanpa judul',
+              kategori_name: i.kategori_name || '',
+              foto_utama: i.foto_utama || '',
+            })) : []);
+
+        if (list.length === 0) {
+          els.count.textContent = '0 barang dalam antrean';
+          setTampil('empty');
+          return;
+        }
+
+        els.count.textContent = `${list.length} barang dalam antrean`;
+        els.list.innerHTML = list.map((row, idx) => {
+          const foto = row.foto_utama
+            ? `<img src="${esc(row.foto_utama)}" alt="" class="w-14 h-14 object-cover rounded-lg flex-shrink-0">`
+            : '<div class="w-14 h-14 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-[11px] flex-shrink-0">No foto</div>';
+          const kat = row.kategori_name ? ` • ${esc(row.kategori_name)}` : '';
+          return `
+            <li class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-7 h-7 rounded-full bg-revolt-50 text-revolt-700 text-xs font-bold flex items-center justify-center flex-shrink-0">${idx + 1}</span>
+                ${foto}
+                <div class="min-w-0">
+                  <h2 class="text-sm font-semibold text-gray-900 truncate">${esc(row.judul)}</h2>
+                  <p class="text-xs text-gray-500">ID #${row.item_id}${kat}</p>
+                </div>
+              </div>
+              <a href="/petugas/form-cek.html?id=${row.item_id}" class="px-4 py-2 rounded-lg bg-revolt-600 text-white text-xs sm:text-sm font-medium hover:bg-revolt-700 text-center flex-shrink-0">Mulai Cek →</a>
+            </li>
+          `;
+        }).join('');
+        setTampil('ready');
+      } catch (err) {
+        els.errorMsg.textContent = err && err.message ? err.message : 'Terjadi kesalahan.';
+        setTampil('error');
+      }
+    }
+
+    els.refresh.addEventListener('click', muat);
+    els.retry.addEventListener('click', muat);
+    muat();
+  </script>
+</body>
+</html>

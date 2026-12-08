@@ -56,3 +56,15 @@ Keputusan akhir ada pada manusia. Laporan "selesai" dari agent bukan bukti; QA d
 ## Format laporan akhir tiap tahap
 
 Ikuti SPEC bagian 13: tahap dan status Definition of Done, hasil `npm test`, berkas yang berubah, keputusan yang agent ambil sendiri, hal yang menggantung, dan cara menjalankan.
+
+## Batch yang disetujui manusia
+
+Aturan "satu tahap lalu berhenti" boleh dilewati HANYA untuk daftar sub-tahap yang tertulis di `.hermes/workspace/TASKS.md` bagian "BATCH DISETUJUI". Setelah tiap sub-tahap: jalankan `bash scripts/gate.sh`. Bila lolos, commit dengan pesan "10D-N", lalu lanjut ke sub-tahap berikutnya di daftar. Bila gagal, atau terjadi salah satu kondisi berhenti, BERHENTI dan tulis alasannya di `.scratch/BLOCKED.md`.
+
+Kondisi berhenti (wajib):
+- gate.sh gagal
+- butuh endpoint, dependensi, atau perubahan skema di luar yang disetujui di prompt
+- ada pertanyaan yang jawabannya tidak ada di PRD/SPEC
+- berkas di luar cakupan sub-tahap berubah
+- test lama harus diubah supaya lolos
+Setelah daftar batch habis, berhenti dan lapor. Jangan menambah sub-tahap sendiri.

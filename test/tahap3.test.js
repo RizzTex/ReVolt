@@ -220,18 +220,33 @@ describe('Tahap 3: Items & Pickups', () => {
   });
 
   it('4.2 Petugas tidak bisa terima barang status salah', async () => {
-    // Buat item baru dengan status DIAJUKAN tapi cara_serah antar_sendiri
+    // Item yang sudah TAYANG_JUAL tidak sah untuk penerimaan di posko
     const testFile = new File(['fake'], 'test.jpg', { type: 'image/jpeg' });
     const createRes = await request('POST', '/api/pengguna/donasi', testUsers.pengguna.token, {
       kategori_id: testKategoriIds.Laptop,
-      judul: 'Antar Sendiri',
+      judul: 'Sudah Tayang Jual',
       kondisi_pengguna: 'berfungsi_baik',
       cara_serah: 'antar_sendiri',
     }, [testFile]);
+    const itemId = createRes.body.item.id;
 
-    const res = await request('POST', `/api/petugas/barang/${createRes.body.item.id}/terima`, testUsers.petugas.token);
+    // Terima -> Cek -> Inspeksi -> Keputusan TAYANG_JUAL
+    await request('POST', `/api/petugas/barang/${itemId}/terima`, testUsers.petugas.token);
+    await request('POST', `/api/petugas/barang/${itemId}/cek`, testUsers.petugas.token);
+    await request('POST', '/api/petugas/inspeksi', testUsers.petugas.token, {
+      item_id: itemId,
+      kondisi_aktual: 'berfungsi_baik',
+      rekomendasi: 'jual',
+      usulan_harga: 500000,
+    });
+    await request('POST', `/api/admin/barang/${itemId}/keputusan`, testUsers.admin.token, {
+      keputusan: 'TAYANG_JUAL',
+      harga: 500000,
+    });
+
+    const res = await request('POST', `/api/petugas/barang/${itemId}/terima`, testUsers.petugas.token);
     assert.strictEqual(res.status, 400);
-    assert.ok(res.body.error.includes('tidak melalui penjemputan'));
+    assert.ok(res.body.error.includes('Status tidak valid untuk penerimaan'));
   });
 
   // ---------------------------------------------------------

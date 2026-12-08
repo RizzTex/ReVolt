@@ -222,7 +222,7 @@ app.post('/api/petugas/barang/:id/cek', verifyToken, checkRole(['petugas']), asy
 // 6. LIST BARANG MENUNGGU PENGECEKAN (Petugas Posko)
 // GET /api/petugas/barang
 app.get('/api/petugas/barang', verifyToken, checkRole(['petugas', 'admin']), (req, res) => {
-  const items = itemsService.getItemsForInspection();
+  const items = itemsService.getItemsForInspection(req.query.status);
   res.json(items);
 });
 
@@ -235,14 +235,33 @@ app.get('/api/petugas/antrean-cek', verifyToken, checkRole(['petugas', 'admin'])
 
 // 8. INSPEKSI BARANG - isi form hasil cek (Petugas Posko)
 // POST /api/petugas/inspeksi
-app.post('/api/petugas/inspeksi', verifyToken, checkRole(['petugas']), asyncHandler(async (req, res) => {
+app.post('/api/petugas/inspeksi', verifyToken, checkRole(['petugas']), upload.array('foto', 5), asyncHandler(async (req, res) => {
   try {
-    const { item_id, kondisi_aktual, rekomendasi, usulan_harga, foto_tambahan } = req.body;
-    const item = itemsService.submitInspection(req.user.userId, item_id, {
+    const { item_id, kondisi_aktual, rekomendasi, usulan_harga, foto_tambahan } = req.body || {};
+    const uploadedPaths = Array.isArray(req.files) && req.files.length > 0
+      ? req.files.map(f => `/uploads/${f.filename}`)
+      : [];
+    let bodyPaths = [];
+    if (Array.isArray(foto_tambahan)) {
+      bodyPaths = foto_tambahan;
+    } else if (typeof foto_tambahan === 'string' && foto_tambahan.trim()) {
+      try {
+        const parsed = JSON.parse(foto_tambahan);
+        bodyPaths = Array.isArray(parsed) ? parsed : [foto_tambahan];
+      } catch {
+        bodyPaths = [foto_tambahan];
+      }
+    }
+    const combinedFoto = [...bodyPaths, ...uploadedPaths];
+    const parsedHarga = usulan_harga !== undefined && usulan_harga !== '' && usulan_harga !== null
+      ? Number(usulan_harga)
+      : null;
+
+    const item = itemsService.submitInspection(req.user.userId, Number(item_id), {
       kondisi_aktual,
       rekomendasi,
-      usulan_harga,
-      foto_tambahan,
+      usulan_harga: Number.isFinite(parsedHarga) ? parsedHarga : null,
+      foto_tambahan: combinedFoto.length > 0 ? combinedFoto : null,
     });
     res.json({ message: 'Inspeksi disimpan, barang menunggu keputusan admin', item });
   } catch (e) {

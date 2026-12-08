@@ -109,3 +109,41 @@ Branch: `tahap-10-0`
 
 ### Status
 SELESAI — QA PASS (luna). `npm test`: tests 527, pass 527, fail 0, cancelled 0. Blocker race peta driver diperbaiki (clear marker/rute + guard stale fetch) dan diverifikasi ulang. Laporan SPEC §13 disampaikan; menunggu persetujuan 10D.
+
+## BATCH DISETUJUI — Tahap 10D (izin manusia 2026-12-08)
+Branch: `tahap-10-0`
+Baseline: `tests 536`, `pass 536`, `fail 0`, `cancelled 0`.
+
+Urutan wajib: `10D-1` → `bash scripts/gate.sh` → `git commit -m "10D-1"` → … → `10D-4`.
+Setelah tiap sub-tahap jalankan `bash scripts/gate.sh`; gagal/kondisi berhenti → tulis `.scratch/BLOCKED.md` dan berhenti.
+
+### 10D-1 — Posko: konfirmasi, antrean cek, form cek (+foto tambahan)
+- [ ] Endpoint terverifikasi sebelum pakai: GET `/api/petugas/barang?status=...` (DITERIMA_POSKO/ANTRE_PENGECEKAN).
+- [ ] `receiveAtPosko` menerima `antar_sendiri` status `DIAJUKAN`/`DIANTAR_SENDIRI`; transisi `DITERIMA_POSKO`; notifikasi + activity_log + history.
+- [ ] `test/tahap3.test.js:222-235` boleh diperbarui (persetujuan manusia poin 1) agar menguji penolakan status salah yang sah (mis. TAYANG_JUAL), tetap satu test bermakna.
+- [ ] `POST /api/petugas/inspeksi` menerima multipart `foto` tambahan (multer) dan/atau array path JSON; simpan ke `inspections.foto_tambahan`.
+- [ ] Halaman `public/petugas/konfirmasi.html`, `pengecekan.html`, `form-cek.html`: loading/kosong/galat, mobile 390 px, tanpa teks `undefined`.
+
+### 10D-2 — Posko: service + bongkar komponen
+- [ ] Halaman `public/petugas/service.html` dan `bongkar.html` (tambah/ubah/hapus/cari).
+- [ ] `DELETE /api/components/:id` role `['petugas','admin']`.
+- [ ] Pencarian komponen di frontend; jangan ubah kontrak `GET /api/items/:id/components`.
+
+### 10D-3 — Posko: simulator scan + lot logam
+- [ ] Halaman `public/petugas/scan-simulator.html` dan `lot.html`.
+- [ ] Endpoint baca `GET /api/petugas/scans` dan `GET /api/lots`.
+- [ ] Tidak ada API key IoT di `public/`; respons tidak memuat `api_key_hash`.
+
+### 10D-4 — Driver: tugas, titik singgah, status
+- [ ] Halaman `public/driver/tugas.html`, `titik-singgah.html`, `status.html`.
+- [ ] `POST /api/driver/route-stops`, `DELETE /api/driver/route-stops/:id`.
+- [ ] Hanya driver pemilik armada; perubahan DB + `SinglyLinkedList` dalam satu transaksi; tanpa ubah skema.
+- [ ] Unit test route-stops: normal, kosong, satu elemen, elemen terakhir, role salah.
+
+### Penutup
+- [ ] Update `public/js/nav.js` (petugas + driver) dan `Docs/API.md`.
+- [ ] Bukti mentah: npm test, git status, git diff --stat, curl, screenshot 1280 & 390 di `.scratch/`.
+- [ ] Laporan SPEC §13 lalu berhenti (jangan tambah sub-tahap).
+
+### Status batch
+DIKERJAKAN — prasyarat terpenuhi: `scripts/gate.sh` dibuat (izin manusia poin 2), konflik test 4.2 diizinkan diperbarui (poin 1). Catatan: implementasi 10D-1..10D-4 belum ada; checkbox direset agar sesuai kondisi nyata.
