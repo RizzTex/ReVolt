@@ -382,3 +382,40 @@ Hal menggantung:
 - `revolt.sqlite` demo sudah tidak representatif (semua pickup `TIBA_DI_POSKO`, 0 `route_stops`).
   Perlu `npm run seed` / reset DB sebelum demo.
 - 5 berkas + `test/fix-bugs.test.js` belum di-commit (menunggu izin manusia).
+
+---
+
+## BUGFIX-7 — kondisi barang setelah service (2026-12-09, branch `tahap-10-xampp`)
+
+Status: **SELESAI** — gate 572 pass / 0 fail, diverifikasi orkestrator lewat HTTP nyata.
+Belum di-commit.
+
+Laporan manusia: setelah service berhasil, Admin masih melihat kondisi awal pengguna
+(`tidak_berfungsi`) di menu keputusan.
+
+Keputusan desain: kondisi diperbarui **otomatis** saat petugas menandai `berhasil`
+(tanpa tombol/endpoint/kolom baru). Dasar: PRD "Barang berfungsi baik, termasuk hasil
+service" → program donasi; FR-34 hasil berhasil → `MENUNGGU_KEPUTUSAN` untuk ditayangkan.
+
+Tiga akar masalah + 2 bug tambahan yang ditemukan saat verifikasi:
+1. `getItemsForInspection()` tidak pernah select `inspections.kondisi_aktual` → UI admin
+   fallback ke `items.kondisi_pengguna` (kondisi awal pengguna) untuk SEMUA barang.
+2. `recordServiceStep()` hasil `berhasil` hanya ubah `items.status`, `inspections.kondisi_aktual`
+   tetap nilai lama.
+3. `keputusan.html` `statusLabel()` tak punya `MENUNGGU_KEPUTUSAN`/`ANTRE_PENGECEKAN`.
+4. (temuan verifikasi) `recordServiceStep()` selalu INSERT → putaran service kedua
+   `UNIQUE constraint failed: service_jobs.item_id`. Fix: reset job lama
+   (`hasil=NULL, langkah='[]'`), bukan INSERT; riwayat tetap di `activity_log`.
+5. (regresi dari fix #1) `i.*` + `ins.usulan_harga` nama kolom kembar → NULL inspeksi
+   menimpa `items.usulan_harga`, admin melihat "Harga usulan: Rp 0". Fix:
+   `COALESCE(ins.usulan_harga, i.usulan_harga) AS usulan_harga`.
+
+Perbaikan: `src/services/items.js`, `src/services/service.js`, `public/admin/keputusan.html`,
+`public/petugas/service.html`, `test/fix-bugs.test.js` (4 test baru).
+
+Bukti: `.hermes/workspace/QA_FEEDBACK_SERVICE_CONDITION.md` (HTTP nyata, 3 putaran service,
+kondisi `gagal` tidak mengubah inspections, kondisi pengguna tidak tertimpa, audit trail).
+
+Hal menggantung:
+- DB demo `revolt.sqlite` tidak representatif untuk demo alur jemput (perlu `npm run seed`).
+- Belum di-commit.

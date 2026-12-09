@@ -63,11 +63,23 @@ export class ServiceService {
     ).get(itemId);
 
     if (!serviceJob) {
-      // Create new service job
-      const info = this.db.prepare(
-        'INSERT INTO service_jobs (item_id, petugas_id, langkah) VALUES (?, ?, \'[]\')'
-      ).run(itemId, petugasId);
-      serviceJob = this.db.prepare('SELECT * FROM service_jobs WHERE id = ?').get(info.lastInsertRowid);
+      const selesai = this.db.prepare(
+        'SELECT * FROM service_jobs WHERE item_id = ?'
+      ).get(itemId);
+
+      if (selesai) {
+        // Putaran service baru: reset job lama (bukan INSERT -> melanggar UNIQUE item_id)
+        this.db.prepare(
+          "UPDATE service_jobs SET hasil = NULL, langkah = '[]', petugas_id = ?, waktu = CURRENT_TIMESTAMP WHERE id = ?"
+        ).run(petugasId, selesai.id);
+        serviceJob = this.db.prepare('SELECT * FROM service_jobs WHERE id = ?').get(selesai.id);
+      } else {
+        // Create new service job
+        const info = this.db.prepare(
+          'INSERT INTO service_jobs (item_id, petugas_id, langkah) VALUES (?, ?, \'[]\')'
+        ).run(itemId, petugasId);
+        serviceJob = this.db.prepare('SELECT * FROM service_jobs WHERE id = ?').get(info.lastInsertRowid);
+      }
 
       // Add to service queue in memory
       this.memory.enqueueService({ item_id: itemId, service_job_id: serviceJob.id });
@@ -122,19 +134,29 @@ export class ServiceService {
     // If hasil is 'gagal' -> item to DAUR_ULANG
     if (hasil === 'berhasil' || hasil === 'gagal') {
       const newStatus = hasil === 'berhasil' ? 'MENUNGGU_KEPUTUSAN' : 'DAUR_ULANG';
+      // FR-34: hasil berhasil -> barang berfungsi baik; kondisi aktual ikut diperbarui
       const endTrx = this.db.transaction(() => {
+        const kondisiSebelum = hasil === 'berhasil'
+          ? this.db.prepare('SELECT kondisi_aktual FROM inspections WHERE item_id = ?').get(itemId)?.kondisi_aktual ?? null
+          : null;
+
         this.db.prepare('UPDATE service_jobs SET hasil = ? WHERE id = ?')
           .run(hasil, serviceJob.id);
 
         this.db.prepare('UPDATE items SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
           .run(newStatus, itemId);
 
+        if (hasil === 'berhasil') {
+          this.db.prepare("UPDATE inspections SET kondisi_aktual = 'berfungsi_baik' WHERE item_id = ?")
+            .run(itemId);
+        }
+
         this.db.prepare(`
           INSERT INTO activity_log (user_id, aksi, data_sebelum, data_sesudah, item_id, bisa_undo)
           VALUES (?, ?, ?, ?, ?, 0)
         `).run(petugasId, 'SERVICE_SELESAI',
-          JSON.stringify({ status: 'ANTRE_SERVICE' }),
-          JSON.stringify({ status: newStatus, hasil }),
+          JSON.stringify({ status: 'ANTRE_SERVICE', ...(hasil === 'berhasil' ? { kondisi_aktual: kondisiSebelum } : {}) }),
+          JSON.stringify({ status: newStatus, hasil, ...(hasil === 'berhasil' ? { kondisi_aktual: 'berfungsi_baik' } : {}) }),
           itemId
         );
 

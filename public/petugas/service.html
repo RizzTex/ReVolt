@@ -316,7 +316,12 @@
         const job = await post(`/api/items/${Number(selectedItem.id)}/service`, { langkah, hasil });
         els.inputLangkah.value = '';
         renderJob(job);
-        if (hasil === 'berhasil' || hasil === 'gagal') {
+        if (hasil === 'berhasil') {
+          showActionMsg('ok', `Service barang #${Number(selectedItem.id)} selesai (berhasil). Kondisi aktual diperbarui menjadi berfungsi_baik.`);
+          els.panel.classList.add('hidden');
+          selectedItem = null;
+          await muat();
+        } else if (hasil === 'gagal') {
           showActionMsg('ok', `Service barang #${Number(selectedItem.id)} selesai dengan hasil: ${hasil}.`);
           els.panel.classList.add('hidden');
           selectedItem = null;

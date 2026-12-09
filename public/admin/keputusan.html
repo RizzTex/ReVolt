@@ -82,7 +82,7 @@
     }
 
     function statusLabel(s) {
-      const map = { TAYANG_JUAL: 'Tayang jual', DIPESAN: 'Dipesan', TERJUAL: 'Terjual', SIAP_DONASI: 'Siap donasi', DIDONASIKAN: 'Didonasikan', SERVICE: 'Service', BONGKAR: 'Bongkar', DAUR_ULANG: 'Daur ulang' };
+      const map = { TAYANG_JUAL: 'Tayang jual', DIPESAN: 'Dipesan', TERJUAL: 'Terjual', SIAP_DONASI: 'Siap donasi', DIDONASIKAN: 'Didonasikan', SERVICE: 'Service', BONGKAR: 'Bongkar', DAUR_ULANG: 'Daur ulang', MENUNGGU_KEPUTUSAN: 'Menunggu keputusan', ANTRE_PENGECEKAN: 'Antre pengecekan' };
       return map[s] || s || '-';
     }
 
@@ -99,9 +99,12 @@
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="font-semibold text-gray-900">${esc(item.judul || 'Barang #' + item.id)}</h3>
-                <span class="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">Menunggu keputusan</span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${item.service_hasil ? `<span class="text-xs px-2 py-0.5 rounded-full bg-green-50 text-green-800">Hasil service: ${esc(item.service_hasil)}</span>` : ''}
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">Menunggu keputusan</span>
+                </div>
               </div>
-              <p class="text-sm text-gray-600 mt-1">${esc(item.kategori_nama || '')} · ${esc(item.kondisi_aktual || item.kondisi_pengguna || '-')}</p>
+              <p class="text-sm text-gray-600 mt-1">${esc(item.kategori_name || item.kategori_nama || '')} · Kondisi cek: ${esc(item.kondisi_aktual ?? '—')} · Kondisi pengguna: ${esc(item.kondisi_pengguna ?? '—')}</p>
               <p class="text-xs text-gray-500 mt-1">Harga usulan: <strong>${fmt(item.usulan_harga || item.harga || 0)}</strong></p>
               <div class="mt-3 flex flex-wrap items-end gap-2" data-id="${item.id}">
                 <label class="text-xs text-gray-600">Keputusan

@@ -269,9 +269,14 @@ export class ItemsService {
     return this.db.prepare(`
       SELECT i.*, c.name as kategori_name,
              (SELECT url_foto FROM item_photos WHERE item_id = i.id AND urutan = 0) as foto_utama,
-             (SELECT status FROM pickups WHERE item_id = i.id) as pickup_status
+             (SELECT status FROM pickups WHERE item_id = i.id) as pickup_status,
+             ins.kondisi_aktual, ins.rekomendasi,
+            COALESCE(ins.usulan_harga, i.usulan_harga) AS usulan_harga,
+            ins.waktu as inspected_at,
+             (SELECT hasil FROM service_jobs sj WHERE sj.item_id = i.id) as service_hasil
       FROM items i
       JOIN trees_kategori c ON i.kategori_id = c.id
+      LEFT JOIN inspections ins ON ins.item_id = i.id
       WHERE ${where}
       ORDER BY i.updated_at ASC
     `).all(...args);

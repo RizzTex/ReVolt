@@ -14,6 +14,7 @@ let db;
 let memory;
 let pickupsService;
 let itemsService;
+let serviceService;
 let users = {};
 
 function cleanup() {
@@ -72,6 +73,8 @@ before(async () => {
   pickupsService = srv.pickupsService;
   const { ItemsService } = await import('../src/services/items.js');
   itemsService = new ItemsService(db, memory);
+  const { ServiceService } = await import('../src/services/service.js');
+  serviceService = new ServiceService(db, memory);
 
   for (const u of db.prepare('SELECT id, role FROM users').all()) {
     if (!users[u.role]) users[u.role] = u;
@@ -166,5 +169,98 @@ describe('Fix RC-1 s/d RC-6', () => {
     assert.equal(html.includes('value="rusak_berat"'), false);
     assert.equal(html.includes('value="donasi"'), false);
     assert.ok(html.includes('FR-30'));
+  });
+
+  it('RC-service-cond-1: recordServiceStep berhasil memperbarui inspections.kondisi_aktual, gagal tidak mengubahnya', () => {
+    const { itemId: okId } = insertItemAndPickup({ judul: 'HP Service Berhasil', status: 'ANTRE_SERVICE' });
+    db.prepare("UPDATE items SET kondisi_pengguna = 'tidak_berfungsi' WHERE id = ?").run(okId);
+    db.prepare("INSERT INTO inspections (item_id, petugas_id, kondisi_aktual, rekomendasi) VALUES (?, ?, 'tidak_berfungsi', 'service')").run(okId, users.petugas.id);
+
+    serviceService.recordServiceStep(users.petugas.id, okId, { langkah: 'Ganti IC power', hasil: 'berhasil' });
+
+    const insOk = db.prepare('SELECT kondisi_aktual FROM inspections WHERE item_id = ?').get(okId);
+    const itemOk = db.prepare('SELECT status, kondisi_pengguna FROM items WHERE id = ?').get(okId);
+    const jobOk = db.prepare('SELECT hasil FROM service_jobs WHERE item_id = ?').get(okId);
+    assert.equal(insOk.kondisi_aktual, 'berfungsi_baik');
+    assert.equal(itemOk.status, 'MENUNGGU_KEPUTUSAN');
+    assert.equal(itemOk.kondisi_pengguna, 'tidak_berfungsi');
+    assert.equal(jobOk.hasil, 'berhasil');
+
+    const { itemId: failId } = insertItemAndPickup({ judul: 'HP Service Gagal', status: 'ANTRE_SERVICE' });
+    db.prepare("UPDATE items SET kondisi_pengguna = 'tidak_berfungsi' WHERE id = ?").run(failId);
+    db.prepare("INSERT INTO inspections (item_id, petugas_id, kondisi_aktual, rekomendasi) VALUES (?, ?, 'tidak_berfungsi', 'service')").run(failId, users.petugas.id);
+
+    serviceService.recordServiceStep(users.petugas.id, failId, { langkah: 'Cek motherboard', hasil: 'gagal' });
+
+    const insFail = db.prepare('SELECT kondisi_aktual FROM inspections WHERE item_id = ?').get(failId);
+    const itemFail = db.prepare('SELECT status FROM items WHERE id = ?').get(failId);
+    assert.equal(insFail.kondisi_aktual, 'tidak_berfungsi');
+    assert.equal(itemFail.status, 'DAUR_ULANG');
+  });
+
+  it('RC-service-cond-2: getItemsForInspection mengembalikan kondisi_aktual dan service_hasil tanpa menimpa kondisi_pengguna', () => {
+    const { itemId } = insertItemAndPickup({ judul: 'Laptop Selesai Service', status: 'ANTRE_SERVICE' });
+    db.prepare("UPDATE items SET kondisi_pengguna = 'tidak_berfungsi' WHERE id = ?").run(itemId);
+    db.prepare("INSERT INTO inspections (item_id, petugas_id, kondisi_aktual, rekomendasi) VALUES (?, ?, 'tidak_berfungsi', 'service')").run(itemId, users.petugas.id);
+
+    serviceService.recordServiceStep(users.petugas.id, itemId, { langkah: 'Ganti SSD', hasil: 'berhasil' });
+
+    const list = itemsService.getItemsForInspection('MENUNGGU_KEPUTUSAN');
+    const found = list.find(i => i.id === itemId);
+    assert.ok(found);
+    assert.equal(found.kondisi_aktual, 'berfungsi_baik');
+    assert.equal(found.service_hasil, 'berhasil');
+    assert.equal(found.kondisi_pengguna, 'tidak_berfungsi');
+  });
+
+  it('RC-service-cond-3: recordServiceStep putaran kedua tidak melanggar UNIQUE service_jobs.item_id', () => {
+    const { itemId } = insertItemAndPickup({ judul: 'Laptop Putaran Dua', status: 'ANTRE_SERVICE' });
+    db.prepare("UPDATE items SET kondisi_pengguna = 'tidak_berfungsi' WHERE id = ?").run(itemId);
+    db.prepare("INSERT INTO inspections (item_id, petugas_id, kondisi_aktual, rekomendasi) VALUES (?, ?, 'tidak_berfungsi', 'service')").run(itemId, users.petugas.id);
+
+    serviceService.recordServiceStep(users.petugas.id, itemId, { langkah: 'Putaran pertama', hasil: 'berhasil' });
+    const itemAfter1 = db.prepare('SELECT status FROM items WHERE id = ?').get(itemId);
+    const jobAfter1 = db.prepare('SELECT hasil FROM service_jobs WHERE item_id = ?').get(itemId);
+    assert.equal(itemAfter1.status, 'MENUNGGU_KEPUTUSAN');
+    assert.equal(jobAfter1.hasil, 'berhasil');
+
+    itemsService.makeDecision(users.admin.id, itemId, { keputusan: 'ANTRE_SERVICE', harga: null });
+
+    assert.doesNotThrow(() => {
+      serviceService.recordServiceStep(users.petugas.id, itemId, { langkah: 'Servis ulang', hasil: 'berhasil' });
+    });
+
+    const jobs = db.prepare('SELECT * FROM service_jobs WHERE item_id = ?').all(itemId);
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].hasil, 'berhasil');
+    const langkah = JSON.parse(jobs[0].langkah);
+    assert.equal(langkah.length, 1);
+    assert.equal(langkah[0].langkah, 'Servis ulang');
+
+    const itemAfter2 = db.prepare('SELECT status FROM items WHERE id = ?').get(itemId);
+    const insAfter2 = db.prepare('SELECT kondisi_aktual FROM inspections WHERE item_id = ?').get(itemId);
+    assert.equal(itemAfter2.status, 'MENUNGGU_KEPUTUSAN');
+    assert.equal(insAfter2.kondisi_aktual, 'berfungsi_baik');
+  });
+
+  it('RC-service-cond-4: getItemsForInspection tidak menimpa usulan_harga items dengan NULL dari inspections', () => {
+    const { itemId } = insertItemAndPickup({ judul: 'Laptop Usulan Harga', status: 'MENUNGGU_KEPUTUSAN' });
+    db.prepare('UPDATE items SET usulan_harga = 7500000 WHERE id = ?').run(itemId);
+    db.prepare('INSERT INTO inspections (item_id, petugas_id, kondisi_aktual, rekomendasi, usulan_harga) VALUES (?, ?, ?, ?, NULL)')
+      .run(itemId, users.petugas.id, 'berfungsi_baik', 'jual');
+
+    let found = itemsService.getItemsForInspection('MENUNGGU_KEPUTUSAN').find(i => i.id === itemId);
+    assert.ok(found);
+    assert.equal(found.usulan_harga, 7500000);
+
+    db.prepare('UPDATE inspections SET usulan_harga = 1200000 WHERE item_id = ?').run(itemId);
+    found = itemsService.getItemsForInspection('MENUNGGU_KEPUTUSAN').find(i => i.id === itemId);
+    assert.ok(found);
+    assert.equal(found.usulan_harga, 1200000);
+
+    db.prepare('DELETE FROM inspections WHERE item_id = ?').run(itemId);
+    found = itemsService.getItemsForInspection('MENUNGGU_KEPUTUSAN').find(i => i.id === itemId);
+    assert.ok(found);
+    assert.equal(found.usulan_harga, 7500000);
   });
 });
