@@ -1171,6 +1171,7 @@ app.get('/api/lab/state', verifyToken, checkRole(['admin']), asyncHandler(async 
     },
     graph: {
       nodes: labService.graph.getAllNodeIds(),
+      edges: labService.graph.getEdges(),
       size: labService.graph.size(),
     },
   });

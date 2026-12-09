@@ -787,12 +787,9 @@
         if (preset[id]) pos[id] = preset[id];
         else extra.push(id);
       }
+      // Simpul tambahan ditaruh satu baris di bawah segitiga A/B/C agar tidak menumpuk.
       extra.forEach((id, i) => {
-        const angle = (Math.PI * 2 * i) / Math.max(extra.length, 1) - Math.PI / 2;
-        pos[id] = {
-          x: Math.round(260 + 185 * Math.cos(angle)),
-          y: Math.round(145 + 100 * Math.sin(angle)),
-        };
+        pos[id] = { x: Math.round(260 + (i - (extra.length - 1) / 2) * 80), y: 250 };
       });
       return pos;
     }
@@ -949,6 +946,9 @@
         state.treeNodes = data.tree?.nodes || [];
         if (Array.isArray(data.graph?.nodes) && data.graph.nodes.length > 0) {
           state.graphNodes = data.graph.nodes;
+        }
+        if (Array.isArray(data.graph?.edges)) {
+          state.graphEdges = data.graph.edges;
         }
 
         renderStack();

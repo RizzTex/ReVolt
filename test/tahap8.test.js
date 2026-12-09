@@ -201,6 +201,43 @@ describe('Tahap 8 — Dashboard Dampak & Lab Struktur Data', () => {
     assert.deepStrictEqual(del.body.items, ['y']);
   });
 
+  it('Lab list — index NaN/non-integer/di luar batas ditolak dan state tetap', async () => {
+    for (const type of ['singly', 'doubly']) {
+      const key = type === 'singly' ? 'singly_list' : 'doubly_list';
+      await request('POST', '/api/lab/list/clear', testUsers.admin, { type });
+      await request('POST', '/api/lab/list/insertTail', testUsers.admin, { type, value: 'a' });
+
+      for (const index of [NaN, 'abc', 1.5, -1, 5]) {
+        const ins = await request('POST', '/api/lab/list/insertAt', testUsers.admin,
+          { type, value: 'x', index });
+        assert.strictEqual(ins.status, 400, `${type} insertAt ${index}: ${JSON.stringify(ins.body)}`);
+        const del = await request('POST', '/api/lab/list/deleteAt', testUsers.admin, { type, index });
+        assert.strictEqual(del.status, 400, `${type} deleteAt ${index}: ${JSON.stringify(del.body)}`);
+        const snap = await request('GET', '/api/lab/state', testUsers.admin);
+        assert.deepStrictEqual(snap.body[key], ['a'], `${type} state berubah setelah index ${index}`);
+      }
+    }
+  });
+
+  it('Lab list — insert nilai null/undefined ditolak dan state tetap', async () => {
+    for (const type of ['singly', 'doubly']) {
+      const key = type === 'singly' ? 'singly_list' : 'doubly_list';
+      await request('POST', '/api/lab/list/clear', testUsers.admin, { type });
+      await request('POST', '/api/lab/list/insertTail', testUsers.admin, { type, value: 'awal' });
+
+      for (const action of ['insertHead', 'insertTail', 'insertAt']) {
+        const res = await request('POST', `/api/lab/list/${action}`, testUsers.admin,
+          { type, value: null, index: 0 });
+        assert.strictEqual(res.status, 400, `${type} ${action}: ${JSON.stringify(res.body)}`);
+        const missing = await request('POST', `/api/lab/list/${action}`, testUsers.admin,
+          { type, index: 0 });
+        assert.strictEqual(missing.status, 400, `${type} ${action} tanpa value: ${JSON.stringify(missing.body)}`);
+        const snap = await request('GET', '/api/lab/state', testUsers.admin);
+        assert.deepStrictEqual(snap.body[key], ['awal'], `${type} ${action} mengkorupsi state`);
+      }
+    }
+  });
+
   // ---------- 5. Lab: Tree ----------
   it('Lab tree — insert anak, DFS vs BFS urutan benar, delete subtree', async () => {
     await request('POST', '/api/lab/tree/insert', testUsers.admin, { id: 20, parentId: 1, data: { nama: 'Anak A' } });
@@ -224,6 +261,27 @@ describe('Tahap 8 — Dashboard Dampak & Lab Struktur Data', () => {
   it('Lab tree — insert ke parent tidak dikenal ditolak 400', async () => {
     const res = await request('POST', '/api/lab/tree/insert', testUsers.admin, { id: 999, parentId: 12345 });
     assert.strictEqual(res.status, 400, JSON.stringify(res.body));
+  });
+
+  it('Lab tree — id/parentId/data invalid ditolak dan tree tetap', async () => {
+    const before = await request('POST', '/api/lab/tree/traverse', testUsers.admin, { method: 'dfs' });
+    const beforeIds = before.body.traversal.map(n => n.id);
+
+    for (const id of ['abc', 0, -1, 1.5, null]) {
+      const res = await request('POST', '/api/lab/tree/insert', testUsers.admin, { id, parentId: 1 });
+      assert.strictEqual(res.status, 400, `id ${id}: ${JSON.stringify(res.body)}`);
+    }
+    for (const parentId of ['abc', 0, -1, 1.5]) {
+      const res = await request('POST', '/api/lab/tree/insert', testUsers.admin, { id: 50, parentId });
+      assert.strictEqual(res.status, 400, `parentId ${parentId}: ${JSON.stringify(res.body)}`);
+    }
+    for (const data of ['teks', 7, [], null]) {
+      const res = await request('POST', '/api/lab/tree/insert', testUsers.admin, { id: 50, parentId: 1, data });
+      assert.strictEqual(res.status, 400, `data ${JSON.stringify(data)}: ${JSON.stringify(res.body)}`);
+    }
+
+    const after = await request('POST', '/api/lab/tree/traverse', testUsers.admin, { method: 'dfs' });
+    assert.deepStrictEqual(after.body.traversal.map(n => n.id), beforeIds, 'tree berubah setelah input invalid');
   });
 
   // ---------- 6. Lab: Rekursif ----------
@@ -257,6 +315,37 @@ describe('Tahap 8 — Dashboard Dampak & Lab Struktur Data', () => {
     assert.strictEqual(res.status, 400, JSON.stringify(res.body));
   });
 
+  it('Lab graph — input node/sisi/target Dijkstra invalid ditolak 400', async () => {
+    const noNode = await request('POST', '/api/lab/graph/addNode', testUsers.admin, { node: '  ' });
+    assert.strictEqual(noNode.status, 400, JSON.stringify(noNode.body));
+    const badEdge = await request('POST', '/api/lab/graph/addEdge', testUsers.admin,
+      { from: 'A', to: 'ZZZ', distance: 2 });
+    assert.strictEqual(badEdge.status, 400, JSON.stringify(badEdge.body));
+    const badDistance = await request('POST', '/api/lab/graph/addEdge', testUsers.admin,
+      { from: 'A', to: 'B', distance: -1 });
+    assert.strictEqual(badDistance.status, 400, JSON.stringify(badDistance.body));
+    const unknownTarget = await request('POST', '/api/lab/graph/dijkstra', testUsers.admin,
+      { from: 'A', to: 'ZZZ' });
+    assert.strictEqual(unknownTarget.status, 400, JSON.stringify(unknownTarget.body));
+  });
+
+  it('Lab graph — get dan state memuat edges unik', async () => {
+    await request('POST', '/api/lab/graph/addEdge', testUsers.admin, { from: 'A', to: 'B', distance: 5 });
+    const get = await request('POST', '/api/lab/graph/get', testUsers.admin);
+    assert.strictEqual(get.status, 200, JSON.stringify(get.body));
+    assert.ok(Array.isArray(get.body.edges), 'graph/get harus memuat edges');
+    assert.ok(get.body.edges.some(e => e.from === 'A' && e.to === 'B' && e.distance === 5),
+      JSON.stringify(get.body.edges));
+
+    const state = await request('GET', '/api/lab/state', testUsers.admin);
+    assert.strictEqual(state.status, 200, JSON.stringify(state.body));
+    assert.ok(Array.isArray(state.body.graph.edges), 'state.graph harus memuat edges');
+    assert.deepStrictEqual(state.body.graph.edges, get.body.edges,
+      'edges di state dan graph/get harus sama');
+    const unique = new Set(state.body.graph.edges.map(e => [e.from, e.to].sort().join('|')));
+    assert.strictEqual(unique.size, state.body.graph.edges.length, 'edges tidak boleh dobel');
+  });
+
   // ---------- 8. Akses & halaman ----------
   it('Lab — endpoint ditolak untuk non-admin (403) dan tanpa auth (401)', async () => {
     const pet = await request('POST', '/api/lab/stack/push', testUsers.petugas, { value: 'no' });
@@ -284,5 +373,93 @@ describe('Tahap 8 — Dashboard Dampak & Lab Struktur Data', () => {
     const res = await rawRequest('GET', '/lab.html');
     assert.strictEqual(res.status, 200);
     assert.ok(res.text.includes('Lab Struktur Data'), 'halaman lab harus memuat judulnya');
+  });
+
+  it('Lab list — search tanpa value (null/undefined/missing) ditolak 400 dan state tetap', async () => {
+    await request('POST', '/api/lab/list/clear', testUsers.admin, { type: 'singly' });
+    await request('POST', '/api/lab/list/insertTail', testUsers.admin, { type: 'singly', value: 'awal' });
+
+    for (const body of [
+      { type: 'singly', value: null },
+      { type: 'singly', value: undefined },
+      { type: 'singly' },
+    ]) {
+      const res = await request('POST', '/api/lab/list/search', testUsers.admin, body);
+      assert.strictEqual(res.status, 400, JSON.stringify(res.body));
+      const snap = await request('GET', '/api/lab/state', testUsers.admin);
+      assert.deepStrictEqual(snap.body.singly_list, ['awal'], 'state list berubah setelah search invalid');
+    }
+  });
+
+  it('Lab tree — delete id invalid ditolak 400 dan traversal tetap', async () => {
+    const before = await request('POST', '/api/lab/tree/traverse', testUsers.admin, { method: 'dfs' });
+    const beforeIds = before.body.traversal.map(n => n.id);
+
+    for (const id of ['abc', 0, -1, 1.5, null]) {
+      const res = await request('POST', '/api/lab/tree/delete', testUsers.admin, { id });
+      assert.strictEqual(res.status, 400, `id ${JSON.stringify(id)}: ${JSON.stringify(res.body)}`);
+    }
+    const missing = await request('POST', '/api/lab/tree/delete', testUsers.admin, {});
+    assert.strictEqual(missing.status, 400, JSON.stringify(missing.body));
+
+    const after = await request('POST', '/api/lab/tree/traverse', testUsers.admin, { method: 'dfs' });
+    assert.deepStrictEqual(after.body.traversal.map(n => n.id), beforeIds,
+      'tree berubah setelah delete invalid');
+  });
+
+  it('Lab tree — delete id valid tidak ada tidak mengubah tree', async () => {
+    const before = await request('POST', '/api/lab/tree/traverse', testUsers.admin, { method: 'dfs' });
+    const beforeIds = before.body.traversal.map(n => n.id);
+
+    const res = await request('POST', '/api/lab/tree/delete', testUsers.admin, { id: 999 });
+    assert.ok(res.status === 400 || res.status === 200,
+      `id 999 harus 400 atau 200, dapat ${res.status}: ${JSON.stringify(res.body)}`);
+
+    const after = await request('POST', '/api/lab/tree/traverse', testUsers.admin, { method: 'dfs' });
+    assert.deepStrictEqual(after.body.traversal.map(n => n.id), beforeIds,
+      'tree berubah setelah delete id tidak ada');
+  });
+
+  it('Lab tree — delete id valid yang ada menghapus node (200)', async () => {
+    const ins = await request('POST', '/api/lab/tree/insert', testUsers.admin,
+      { id: 60, parentId: 1, data: { nama: 'Node hapus' } });
+    assert.strictEqual(ins.status, 200, JSON.stringify(ins.body));
+
+    const del = await request('POST', '/api/lab/tree/delete', testUsers.admin, { id: 60 });
+    assert.strictEqual(del.status, 200, JSON.stringify(del.body));
+
+    const after = await request('POST', '/api/lab/tree/traverse', testUsers.admin, { method: 'dfs' });
+    assert.ok(!after.body.traversal.some(n => n.id === 60), 'node 60 masih ada setelah delete');
+  });
+
+  it('Lab graph — addNode nama dengan spasi disimpan ter-trim', async () => {
+    const res = await request('POST', '/api/lab/graph/addNode', testUsers.admin, { node: ' D ' });
+    assert.strictEqual(res.status, 200, JSON.stringify(res.body));
+    assert.ok(res.body.nodes.includes('D'), `node D tidak ada: ${JSON.stringify(res.body.nodes)}`);
+    assert.ok(!res.body.nodes.includes(' D '), `node dengan spasi tetap tersimpan: ${JSON.stringify(res.body.nodes)}`);
+
+    const get = await request('POST', '/api/lab/graph/get', testUsers.admin);
+    assert.ok(get.body.nodes.includes('D'));
+    assert.ok(!get.body.nodes.includes(' D '));
+  });
+
+  it('Lab graph — addEdge self-loop ditolak 400 dan graph tetap', async () => {
+    const before = await request('POST', '/api/lab/graph/get', testUsers.admin);
+    const res = await request('POST', '/api/lab/graph/addEdge', testUsers.admin,
+      { from: 'A', to: 'A', distance: 2 });
+    assert.strictEqual(res.status, 400, JSON.stringify(res.body));
+
+    const after = await request('POST', '/api/lab/graph/get', testUsers.admin);
+    assert.deepStrictEqual(after.body.edges, before.body.edges, 'graph berubah setelah self-loop');
+  });
+
+  it('Lab graph — addEdge distance string ditolak 400 dan graph tetap', async () => {
+    const before = await request('POST', '/api/lab/graph/get', testUsers.admin);
+    const res = await request('POST', '/api/lab/graph/addEdge', testUsers.admin,
+      { from: 'A', to: 'B', distance: '5' });
+    assert.strictEqual(res.status, 400, JSON.stringify(res.body));
+
+    const after = await request('POST', '/api/lab/graph/get', testUsers.admin);
+    assert.deepStrictEqual(after.body.edges, before.body.edges, 'graph berubah setelah distance string');
   });
 });

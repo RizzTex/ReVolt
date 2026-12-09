@@ -6,10 +6,9 @@ node_modules/
 # =========================================================
 # Environment & rahasia (jangan pernah di-push)
 # =========================================================
-.envgit push -u origin revolt-beserta-database --force
+.env
 .env.local
 .env.*.local
-.env
 .hermes
 .hermes/workspace
 .hermes/

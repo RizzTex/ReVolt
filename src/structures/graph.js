@@ -527,6 +527,32 @@ export class Graph {
     return { distance: dist[endId], path };
   }
 
+  /**
+   * Daftar edge unik (graph tak berarah) untuk output/snapshot.
+   * Array hanya untuk hasil; traversal tetap lewat linked list node/edge.
+   * Tiap sisi cukup satu kali meski tersimpan di kedua node.
+   */
+  getEdges() {
+    const result = [];
+    for (const node of this._nodes.values()) {
+      let edge = node.edgesHead;
+      while (edge) {
+        const neighbor = this._nodes.get(edge.neighborId);
+        if (neighbor) {
+          const sudahAda = result.some(e =>
+            (e.from === node.id && e.to === neighbor.id)
+            || (e.from === neighbor.id && e.to === node.id)
+          );
+          if (!sudahAda) {
+            result.push({ from: node.id, to: neighbor.id, distance: edge.distance });
+          }
+        }
+        edge = edge.next;
+      }
+    }
+    return result;
+  }
+
   getAllNodeIds() {
     const arr = [];
     for (const key of this._nodes.keys()) arr.push(key);

@@ -268,6 +268,14 @@ Status: **selesai**. Dieksekusi berurutan melalui `scripts/gate.sh` dengan commi
 | 10D-3 scan simulator + lot + endpoint baca aman | `a81c406` | 540 pass / 0 fail |
 | 10D-4 driver tugas/titik singgah/status + route-stops | `038a1cc` | 544 pass / 0 fail |
 | Penutup nav.js + Docs/API.md | `7eae222` | 544 pass / 0 fail |
+| 10E halaman Admin lengkap | `ba5e4f5` | 550 pass / 0 fail |
+| 10F Lab Struktur Data | `cbacd9b` | 550 pass / 0 fail |
+
+### Catatan perbaikan pasca-QA 10F/10E
+- Validasi input `LabService` diperketat.
+- Snapshot graph pada Lab kini membawa edge.
+- `.gitignore` dibersihkan (menghapus baris cacat `.envgit push ...`, mempertahankan pola `.env`, `.env.local`, `.env.*.local`).
+- Status verifikasi test pasca-perbaikan: 562 pass / 0 fail / 0 cancelled (gate.sh).
 
 Keputusan yang diambil:
 - `POST /api/petugas/inspeksi` memakai `inspections.foto_tambahan` JSON (bucket `inspection_queue.foto` tidak ada di skema).

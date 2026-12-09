@@ -6,6 +6,39 @@ import { Tree, TreeNode } from '../structures/tree.js';
 import { Graph } from '../structures/graph.js';
 import { totalBerat, totalCO2, hitungBarangPerKategori, adaB3Leluhur } from '../structures/recursion.js';
 
+// Helper validasi input lab. Semua error dilempar agar server mengembalikan 400.
+const requireValue = (value) => {
+  if (value === undefined || value === null) {
+    throw new Error('Nilai wajib diisi dan tidak boleh null');
+  }
+  return value;
+};
+
+const requireIndex = (value, size) => {
+  const index = Number(value);
+  if (value === '' || value === null || value === undefined
+      || !Number.isInteger(index) || index < 0 || index > size) {
+    throw new Error(`Index tidak valid: harus bilangan bulat antara 0 dan ${size}`);
+  }
+  return index;
+};
+
+const requirePositiveInt = (value, label) => {
+  const parsed = Number(value);
+  if (value === '' || value === null || value === undefined
+      || !Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${label} wajib berupa bilangan bulat positif`);
+  }
+  return parsed;
+};
+
+const requireNodeId = (value, label) => {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(`${label} wajib berupa string tidak kosong`);
+  }
+  return value.trim();
+};
+
 export class LabService {
   constructor() {
     // In-memory lab instances for interactive demonstration
@@ -79,18 +112,25 @@ export class LabService {
     const list = type === 'doubly' ? this.doublyList : this.singlyList;
 
     if (action === 'insertHead') {
+      requireValue(value);
       list.insertAtHead(value);
     } else if (action === 'insertTail') {
+      requireValue(value);
       list.insertAtTail(value);
     } else if (action === 'insertAt') {
-      list.insertAt(Number(index), value);
+      requireValue(value);
+      list.insertAt(requireIndex(index, list.size()), value);
     } else if (action === 'deleteAt') {
-      list.deleteAt(Number(index));
+      if (list.size() === 0) throw new Error('List kosong, tidak ada index yang dapat dihapus');
+      list.deleteAt(requireIndex(index, list.size() - 1));
     } else if (action === 'search') {
+      requireValue(value);
       const found = list.search(v => v === value || v?.id === value);
       return { ok: true, found };
     } else if (action === 'clear') {
       list.clear();
+    } else {
+      throw new Error('Aksi linked list tidak dikenal');
     }
 
     return { ok: true, items: list.toArray(), size: list.size() };
@@ -99,11 +139,23 @@ export class LabService {
   // --- Tree ---
   treeOp(action, { id, parentId, data, method } = {}) {
     if (action === 'insert') {
-      const node = new TreeNode(id, data || { nama: `Node ${id}` });
-      this.tree.insert(parentId || null, node);
+      const nodeId = requirePositiveInt(id, 'ID node');
+      const parent = parentId === undefined || parentId === null
+        ? null
+        : requirePositiveInt(parentId, 'Parent ID');
+      if (parent !== null && !this.tree.search(parent)) {
+        throw new Error(`Parent node dengan id ${parent} tidak ditemukan`);
+      }
+      if (data !== undefined
+          && (data === null || typeof data !== 'object' || Array.isArray(data))) {
+        throw new Error('Data node harus berupa objek');
+      }
+      const node = new TreeNode(nodeId, data || { nama: `Node ${nodeId}` });
+      this.tree.insert(parent, node);
       return { ok: true, size: this.tree.size() };
     } else if (action === 'delete') {
-      this.tree.delete(id);
+      const nodeId = requirePositiveInt(id, 'ID node');
+      this.tree.delete(nodeId);
       return { ok: true, size: this.tree.size() };
     } else if (action === 'traverse') {
       const result = [];
@@ -149,26 +201,45 @@ export class LabService {
   // --- Graph ---
   graphOp(action, { from, to, distance, node } = {}) {
     if (action === 'addNode') {
-      this.graph.addNode(node, { label: node });
+      const nodeId = requireNodeId(node, 'Node');
+      this.graph.addNode(nodeId, { label: nodeId });
       return { ok: true, nodes: this.graph.getAllNodeIds() };
     } else if (action === 'addEdge') {
-      this.graph.addEdge(from, to, Number(distance));
+      const fromId = requireNodeId(from, 'Node asal');
+      const toId = requireNodeId(to, 'Node tujuan');
+      if (typeof distance !== 'number' || !Number.isFinite(distance) || distance < 0) {
+        throw new Error('Jarak wajib berupa angka finite lebih besar atau sama dengan 0');
+      }
+      if (!this.graph.hasNode(fromId) || !this.graph.hasNode(toId)) {
+        throw new Error(`Node tidak ditemukan: ${!this.graph.hasNode(fromId) ? fromId : toId}`);
+      }
+      if (fromId === toId) {
+        throw new Error('Self-loop tidak diizinkan');
+      }
+      this.graph.addEdge(fromId, toId, distance);
       return { ok: true };
     } else if (action === 'dijkstra') {
-      const res = this.graph.dijkstra(from);
-      const path = Graph.pathTo(res.prev, to, from);
+      const fromId = requireNodeId(from, 'Node asal');
+      const toId = requireNodeId(to, 'Node tujuan');
+      if (!this.graph.hasNode(fromId) || !this.graph.hasNode(toId)) {
+        throw new Error(`Node tidak ditemukan: ${!this.graph.hasNode(fromId) ? fromId : toId}`);
+      }
+      const res = this.graph.dijkstra(fromId);
+      const path = Graph.pathTo(res.prev, toId, fromId);
       return {
         ok: true,
-        distance: res.dist.get(to),
+        distance: res.dist.get(toId),
         path,
       };
     } else if (action === 'get') {
       return {
         ok: true,
         nodes: this.graph.getAllNodeIds(),
+        edges: this.graph.getEdges(),
         size: this.graph.size(),
       };
+    } else {
+      throw new Error('Aksi graph tidak dikenal');
     }
-    throw new Error('Unknown graph action');
   }
 }
