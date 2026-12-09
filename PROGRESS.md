@@ -340,3 +340,45 @@ Hal menggantung (di luar batch):
 - `TAHAP10D_AUDIT_REPORT.md` dan `graphify-out/` untracked; bukan bagian batch dan tidak di-commit.
 - Satu thumbnail barang pada halaman konfirmasi tampak broken image pada data uji lokal.
 
+
+---
+
+## BUGFIX-6 — 6 laporan bug pengguna (2026-12-09, branch `tahap-10-xampp`)
+
+Status: **SELESAI** — gate hijau, verifikasi orkestrator sendiri. Belum di-commit.
+
+Root cause (bukti DB + kode, lihat `.hermes/workspace/FIX_BRIEF.md`):
+1. `route_stops` kosong -> `moveFleetsOneStep` `continue` tanpa menutup pickup; auto-advance
+   tick 3 dtk bisa MENURUNKAN status pickup (driver "balik ke ambil barang").
+2. `assignFleet` tidak membersihkan `route_stops` lama -> milestone akhir tak tercapai,
+   `_fleetTask` menampilkan pickup basi (tugas tidak muncul).
+3. `makeDecision` INSERT biasa -> `UNIQUE constraint failed: decisions.item_id` saat barang
+   kembali ke `MENUNGGU_KEPUTUSAN` lewat alur service.
+4. `admin/armada.html` polling 3 dtk menimpa `innerHTML` -> `<select>` ter-reset.
+5. `konfirmasi.html` filter default hanya `DITERIMA_POSKO,ANTRE_PENGECEKAN` -> barang yang
+   pickup-nya `TIBA_DI_POSKO` tak pernah tampil, petugas harus mengisi ID manual.
+6. `form-cek.html` menawarkan `rusak_berat` & `donasi` yang melanggar CHECK
+   `inspections.kondisi_aktual` / `inspections.rekomendasi` -> error merah 400.
+
+Perbaikan (5 berkas + 1 test baru):
+- `src/services/pickups.js`: `PICKUP_STATUS_RANK` + guard monoton; `_finalizePickupAtPosko`;
+  `moveFleetsOneStep` menutup pickup & set armada IDLE saat rute habis; `assignFleet`
+  membersihkan `route_stops` + menutup pickup basi dalam transaksi; `updatePickupStatus`
+  hapus `route_stops` saat `TIBA_DI_POSKO`.
+- `src/services/items.js`: `makeDecision` upsert `ON CONFLICT(item_id) DO UPDATE`;
+  `getItemsForInspection` memetakan `TIBA_DI_POSKO` ke `EXISTS(pickups…)` + kolom `pickup_status`.
+- `public/admin/armada.html`: `Map pilihanFleet`, `selected` dipulihkan tiap render.
+- `public/petugas/konfirmasi.html`: filter default `TIBA_DI_POSKO,…`; badge tiba + tombol Terima.
+- `public/petugas/form-cek.html`: buang opsi ilegal, catatan FR-30.
+- `test/fix-bugs.test.js`: 6 test baru (RC-1..RC-6); test lama tidak disentuh.
+
+Bukti:
+- `bash scripts/gate.sh` -> `GATE LULUS: tests 568 | pass 568 | fail 0 | cancelled 0`.
+- Verifikasi server nyata + browser: `.hermes/workspace/QA_FEEDBACK.md` (RC-1..RC-6, output asli).
+- `git diff --numstat -- test db package.json package-lock.json` -> kosong (tak ada test
+  lama/skema/dependensi berubah).
+
+Hal menggantung:
+- `revolt.sqlite` demo sudah tidak representatif (semua pickup `TIBA_DI_POSKO`, 0 `route_stops`).
+  Perlu `npm run seed` / reset DB sebelum demo.
+- 5 berkas + `test/fix-bugs.test.js` belum di-commit (menunggu izin manusia).

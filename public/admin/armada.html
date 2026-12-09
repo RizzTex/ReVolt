@@ -132,6 +132,7 @@
     let map = null;
     let timer = null;
     let idleFleets = [];
+    const pilihanFleet = new Map(); // pickupId -> fleetId terpilih (bertahan saat polling)
 
     function fleetRow(f) {
       const posisi = f.node_nama || f.node_id || '-';
@@ -150,8 +151,9 @@
     }
 
     function assignCard(p) {
+      const dipilih = pilihanFleet.get(Number(p.id));
       const opts = idleFleets.length
-        ? '<option value="">— Pilih armada IDLE —</option>' + idleFleets.map(f => `<option value="${f.id}">${esc(f.nama)} · ${esc(f.plat)}</option>`).join('')
+        ? '<option value="">— Pilih armada IDLE —</option>' + idleFleets.map(f => `<option value="${f.id}"${String(f.id) === String(dipilih) ? ' selected' : ''}>${esc(f.nama)} · ${esc(f.plat)}</option>`).join('')
         : '<option value="">Tidak ada armada IDLE</option>';
       return `<article class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm" data-pickup="${p.id}">
         <div class="flex items-start justify-between gap-2">
@@ -178,6 +180,16 @@
     }
 
     function bindAssignButtons() {
+      els.assignList.querySelectorAll('[data-pickup]').forEach(card => {
+        const pickupId = Number(card.dataset.pickup);
+        const sel = card.querySelector('.assign-select');
+        if (sel) {
+          sel.addEventListener('change', () => {
+            if (sel.value) pilihanFleet.set(pickupId, sel.value);
+            else pilihanFleet.delete(pickupId);
+          });
+        }
+      });
       els.assignList.querySelectorAll('.assign-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
           const card = btn.closest('[data-pickup]');
@@ -189,6 +201,7 @@
           btn.textContent = 'Menugaskan…';
           try {
             await post(`/api/admin/pickups/${pickupId}/assign`, { fleet_id: Number(fleetId) });
+            pilihanFleet.delete(Number(pickupId));
             showResult('success', `Armada ditugaskan ke pickup #${pickupId}.`);
             await tick();
           } catch (err) {
@@ -216,6 +229,9 @@
         const busyCount = fleets.filter(f => f.status === 'BERTUGAS').length;
 
         const menunggu = (Array.isArray(pickups) ? pickups : []).filter(p => p.status === 'MENUNGGU');
+        for (const id of [...pilihanFleet.keys()]) {
+          if (!menunggu.some(p => Number(p.id) === id)) pilihanFleet.delete(id);
+        }
         $('stat-total').textContent = String(fleets.length);
         $('stat-idle').textContent = String(idleFleets.length);
         $('stat-busy').textContent = String(busyCount);

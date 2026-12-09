@@ -1,5 +1,14 @@
 // src/services/pickups.js — Service untuk penjemputan & routing armada
 
+const PICKUP_STATUS_RANK = {
+  MENUNGGU: 0,
+  DITUGASKAN: 1,
+  MENUJU_LOKASI: 2,
+  BARANG_DIAMBIL: 3,
+  MENUJU_POSKO: 4,
+  TIBA_DI_POSKO: 5,
+};
+
 class PickupsService {
   constructor(db, memory) {
     this.db = db;
@@ -71,6 +80,22 @@ class PickupsService {
     }
   }
 
+  // ==========================================
+  // Helper: Finalisasi pickup saat tiba di posko
+  // ==========================================
+  _finalizePickupAtPosko(pickupId, fleetId = null) {
+    this.db.prepare(`
+      UPDATE pickups
+      SET status = 'TIBA_DI_POSKO', updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND status != 'DIBATALKAN'
+    `).run(pickupId);
+    if (fleetId != null) {
+      this.db.prepare('DELETE FROM route_stops WHERE pickup_id = ? AND fleet_id = ?').run(pickupId, fleetId);
+    } else {
+      this.db.prepare('DELETE FROM route_stops WHERE pickup_id = ?').run(pickupId);
+    }
+  }
+
   moveFleetsOneStep() {
     // Ambil semua armada yang status BERTUGAS
     const activeFleets = this.db.prepare('SELECT * FROM fleets WHERE status = ?').all('BERTUGAS');
@@ -87,7 +112,23 @@ class PickupsService {
         ORDER BY rs.urutan ASC
       `).all(fleet.id);
       
-      if (routeStops.length === 0) continue;
+      if (routeStops.length === 0) {
+        const lingeringPickups = this.db.prepare(`
+          SELECT id FROM pickups
+          WHERE fleet_id = ? AND status NOT IN ('TIBA_DI_POSKO', 'DIBATALKAN')
+        `).all(fleet.id);
+        const trxClose = this.db.transaction(() => {
+          for (const lp of lingeringPickups) {
+            this._finalizePickupAtPosko(lp.id, fleet.id);
+          }
+          this.db.prepare('UPDATE fleets SET status = ?, idle_sejak = CURRENT_TIMESTAMP WHERE id = ?')
+            .run('IDLE', fleet.id);
+        });
+        trxClose();
+        this.memory.updateFleetStatus(fleet.id, 'IDLE');
+        anyFleetCompleted = true;
+        continue;
+      }
       
       const nextStop = routeStops[0];
       if (!nextStop) continue;
@@ -120,7 +161,7 @@ class PickupsService {
         // Cek apakah ini node terakhir (posko P1)
         const remainingStops = this.db.prepare('SELECT * FROM route_stops WHERE fleet_id = ?').all(fleet.id);
         
-        // Auto-advance pickup status berdasarkan milestone (SPEC 6.3)
+        // Auto-advance pickup status berdasarkan milestone (SPEC 6.3), monoton naik
         let newPickupStatus = pickup.status;
         
         if (isArrivalAtPickup) {
@@ -138,8 +179,10 @@ class PickupsService {
           newPickupStatus = 'MENUJU_LOKASI';
         }
         
-        if (newPickupStatus !== pickup.status) {
-          this.db.prepare('UPDATE pickups SET status = ? WHERE id = ?')
+        const oldRank = PICKUP_STATUS_RANK[pickup.status] ?? -1;
+        const newRank = PICKUP_STATUS_RANK[newPickupStatus] ?? -1;
+        if (pickup.status !== 'DIBATALKAN' && newRank > oldRank) {
+          this.db.prepare('UPDATE pickups SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
             .run(newPickupStatus, pickup.id);
         }
         
@@ -150,10 +193,7 @@ class PickupsService {
             .run('IDLE', fleet.id);
           
           // Pickup status -> TIBA_DI_POSKO
-          if (pickup.status !== 'TIBA_DI_POSKO') {
-            this.db.prepare('UPDATE pickups SET status = ? WHERE id = ?')
-              .run('TIBA_DI_POSKO', pickup.id);
-          }
+          this._finalizePickupAtPosko(pickup.id, fleet.id);
           
           anyFleetCompleted = true;
         }
@@ -381,6 +421,17 @@ class PickupsService {
     const fullDistance = route1.distance + route2.distance;
 
     const trx = this.db.transaction(() => {
+      // Tutup pickup non-terminal lain milik armada ini & bersihkan route_stops lama
+      const lingering = this.db.prepare(`
+        SELECT id FROM pickups
+        WHERE fleet_id = ? AND id != ? AND status NOT IN ('TIBA_DI_POSKO', 'DIBATALKAN')
+      `).all(fleetId, pickupId);
+      for (const lp of lingering) {
+        this._finalizePickupAtPosko(lp.id, fleetId);
+      }
+      this.db.prepare('DELETE FROM route_stops WHERE fleet_id = ?').run(fleetId);
+      this.db.prepare('DELETE FROM route_stops WHERE pickup_id = ?').run(pickupId);
+
       // Update pickup
       this.db.prepare('UPDATE pickups SET fleet_id = ?, status = ?, waktu = CURRENT_TIMESTAMP WHERE id = ?')
         .run(fleetId, 'DITUGASKAN', pickupId);
@@ -458,6 +509,8 @@ class PickupsService {
       if (newStatus === 'TIBA_DI_POSKO') {
         const fleet = this.db.prepare('SELECT * FROM fleets WHERE id = ?').get(pickup.fleet_id);
         if (fleet) {
+          this.db.prepare('DELETE FROM route_stops WHERE fleet_id = ? AND pickup_id = ?')
+            .run(pickup.fleet_id, pickupId);
           this.db.prepare('UPDATE fleets SET node_id = ?, status = ? WHERE id = ?')
             .run('P1', 'IDLE', pickup.fleet_id); // P1 = posko
           this.db.prepare('UPDATE fleets SET idle_sejak = CURRENT_TIMESTAMP WHERE id = ?')

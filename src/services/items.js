@@ -251,15 +251,30 @@ export class ItemsService {
         .filter(Boolean);
       if (parsed.length > 0) statuses = parsed;
     }
-    const placeholders = statuses.map(() => '?').join(', ');
+    // 'TIBA_DI_POSKO' bukan status tabel items (milik pickups) -> pakai EXISTS
+    const itemStatuses = statuses.filter(s => s !== 'TIBA_DI_POSKO');
+    const includeArrived = statuses.includes('TIBA_DI_POSKO');
+
+    const conditions = [];
+    const args = [];
+    if (itemStatuses.length > 0) {
+      conditions.push(`i.status IN (${itemStatuses.map(() => '?').join(', ')})`);
+      args.push(...itemStatuses);
+    }
+    if (includeArrived) {
+      conditions.push(`EXISTS (SELECT 1 FROM pickups p WHERE p.item_id = i.id AND p.status = 'TIBA_DI_POSKO')`);
+    }
+    const where = conditions.length > 0 ? `(${conditions.join(' OR ')})` : '1 = 0';
+
     return this.db.prepare(`
       SELECT i.*, c.name as kategori_name,
-             (SELECT url_foto FROM item_photos WHERE item_id = i.id AND urutan = 0) as foto_utama
+             (SELECT url_foto FROM item_photos WHERE item_id = i.id AND urutan = 0) as foto_utama,
+             (SELECT status FROM pickups WHERE item_id = i.id) as pickup_status
       FROM items i
       JOIN trees_kategori c ON i.kategori_id = c.id
-      WHERE i.status IN (${placeholders})
+      WHERE ${where}
       ORDER BY i.updated_at ASC
-    `).all(...statuses);
+    `).all(...args);
   }
 
   // ==========================================
@@ -355,6 +370,11 @@ export class ItemsService {
       this.db.prepare(`
         INSERT INTO decisions (item_id, admin_id, keputusan, harga)
         VALUES (?, ?, ?, ?)
+        ON CONFLICT(item_id) DO UPDATE SET
+          admin_id = excluded.admin_id,
+          keputusan = excluded.keputusan,
+          harga = excluded.harga,
+          waktu = CURRENT_TIMESTAMP
       `).run(itemId, userId, keputusan, harga || null);
 
       this.db.prepare('UPDATE items SET status = ?, harga = ?, tayang_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
