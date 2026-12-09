@@ -3,6 +3,52 @@
 Diperbarui oleh Orkestrator/QA di akhir tiap tahap. Satu tahap per sesi (SPEC bagian 10).
 Status: `belum mulai` · `dikerjakan` · `selesai` · `ditolak QA`.
 
+## Konfigurasi XAMPP dan LAN — 9 Desember 2026
+
+Status: **selesai (konfigurasi aktif; permintaan manusia)**, branch
+`tahap-10-xampp`. Lingkup hanya konfigurasi akses XAMPP/LAN.
+
+Definition of Done:
+- Apache XAMPP port 80 meneruskan seluruh aplikasi ke Node pada
+  `127.0.0.1:3000`; konfigurasi aktif di
+  `/opt/lampp/etc/extra/httpd-revolt.conf` dan satu `Include` di
+  `/opt/lampp/etc/httpd.conf`. `apachectl -t`: `Syntax OK`.
+- `http://localhost/` dan `http://10.205.53.220/` diuji dari komputer server:
+  halaman, JavaScript, API marketplace/graph, login dengan cookie httpOnly,
+  dashboard Pengguna, penolakan akses Admin (403), dan logout berhasil.
+  `.env`, database, SQL, dan `/phpmyadmin/` tidak disajikan oleh virtual host
+  ReVolt (404).
+- UFW aktif mengizinkan TCP 80 dari `10.205.0.0/16`. IP Wi-Fi saat pemasangan:
+  `10.205.53.220/16` pada `wlp1s0`.
+- `npm test`: **562 pass, 0 fail, 0 cancelled, 0 skipped**, 103 suite.
+  Bukti: `.scratch/xampp-npm-test.log`, `.scratch/xampp-live-check.log`.
+
+Berkas repo yang dibuat/diubah:
+- `deploy/xampp/revolt.conf`: virtual host reverse proxy untuk localhost/LAN.
+- `scripts/setup-xampp.sh`: installer dengan backup, pemeriksaan backend,
+  validasi konfigurasi, pemulihan jika pemeriksaan gagal, dan izin UFW
+  terbatas ke subnet yang diberikan.
+- `Docs/XAMPP.md`, `README.md`, dan `PROGRESS.md`: cara memasang, mengakses,
+  menjalankan kembali, dan memulihkan konfigurasi.
+
+Keputusan:
+- Apache menjadi pintu masuk pada root `/`, karena frontend memakai URL
+  `/api`, `/js`, dan `/uploads`. Node dan SQLite tetap menjalankan aplikasi
+  sesuai SPEC; repo tidak disalin ke `htdocs`.
+- Memakai SPEC yang tersedia, `SPEC/SPEC.md` (juga ditunjuk README);
+  `SPEC/spec_revolt.md` yang disebut AGENTS.md tidak ada di checkout ini.
+- Server Node yang sudah aktif pada port 3000 dipakai untuk verifikasi.
+  Tidak dipasang layanan startup otomatis. Backup konfigurasi XAMPP:
+  `/opt/lampp/etc/revolt-backup.MWVHmaI1/`.
+
+Hal yang menggantung: belum diuji langsung dari HP/laptop lain; perangkat
+harus satu jaringan dan Wi-Fi harus mengizinkan komunikasi antarperangkat.
+IP/subnet dapat berubah setelah pindah jaringan.
+
+Cara menjalankan kembali: dari repo, `npm start`; jalankan Apache dengan
+`sudo /opt/lampp/lampp startapache` bila belum aktif. Di komputer ini buka
+`http://localhost/`; di perangkat lain buka `http://10.205.53.220/`.
+
 | Tahap | Pekerjaan | Definition of Done | Status |
 |---|---|---|---|
 | 0 | Inisialisasi repo, `package.json`, struktur folder, `Docs/PRD.md`, `reference/`, `.env.example`, README | `npm install` dan `npm test` berjalan (boleh 0 test) | selesai |

@@ -60,6 +60,19 @@ Dibuat oleh `npm run seed`. Password semua akun contoh adalah `revolt123`.
 > **Peringatan:** password contoh ini hanya untuk pengembangan lokal. Jangan dipakai di
 > lingkungan produksi, dan jangan menuliskan kredensial asli ke dalam repo.
 
+## Akses melalui XAMPP dari perangkat lain
+
+Untuk XAMPP Linux, jalankan `npm start`, lalu pasang reverse proxy Apache:
+
+```bash
+sudo bash scripts/setup-xampp.sh 10.205.0.0/16
+```
+
+Ganti subnet sesuai hasil `ip -4 route`. Buka `http://localhost/` di komputer
+server, atau `http://10.205.53.220/` dari HP/laptop satu Wi-Fi (ganti dengan IP
+komputer saat ini). Server Node harus tetap berjalan. Petunjuk pemasangan,
+firewall, dan pemulihan konfigurasi ada di [Docs/XAMPP.md](Docs/XAMPP.md).
+
 ## Status pengerjaan
 
 Lihat `PROGRESS.md`. Pekerjaan dilakukan satu tahap per sesi sesuai SPEC bagian 10.
