@@ -412,7 +412,7 @@ app.get('/api/public/nodes', (req, res) => {
 // Public: graph lengkap (nodes + edges) untuk peta SVG
 // GET /api/public/graph
 app.get('/api/public/graph', (req, res) => {
-  const nodes = db.prepare('SELECT id, nama, tipe, region_id, x, y FROM nodes ORDER BY id').all();
+  const nodes = db.prepare('SELECT id, nama, tipe, region_id, x, y, lat, lng FROM nodes ORDER BY id').all();
   // Edge tak berarah disimpan berpasangan; kirim sekali saja (from_id < to_id).
   const edges = db.prepare(
     'SELECT from_id, to_id, jarak FROM edges WHERE from_id < to_id ORDER BY from_id, to_id'

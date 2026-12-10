@@ -22,7 +22,7 @@ Proyek mata kuliah Struktur Data (S1 Pendidikan Teknologi Informasi, Unesa).
 
 ### Cara memperlakukan prototipe
 - **Boleh diadaptasi:** kelas `Queue`, `Graph` (adjacency list), `MinHeap`, `dijkstra`, ide `hitungPotensi` (rekursif), dan visualisasi peta (SVG; versi 3D canvas bersifat opsional).
-- **Jangan ditiru:** peran (Donatur/Teknisi/Admin Posko), tiga posko, peta tanpa server, data di localStorage, `Stack` berbasis array, `LinkedList` yang hanya punya `append` dan `find`. Semua itu tidak sesuai PRD v3.0.
+- **Jangan ditiru:** peran (Donatur/Teknisi/Admin Posko), tiga posko, data di localStorage, `Stack` berbasis array, `LinkedList` yang hanya punya `append` dan `find`. Semua itu tidak sesuai PRD v3.0.
 
 ## 2. Keputusan teknologi (default; manusia boleh menggantinya)
 
@@ -33,7 +33,7 @@ Proyek mata kuliah Struktur Data (S1 Pendidikan Teknologi Informasi, Unesa).
 | Database | SQLite lewat `better-sqlite3` (satu berkas, tanpa server DB). Skema ditulis dalam SQL biasa agar mudah dipindah ke PostgreSQL/MySQL |
 | Autentikasi | `bcryptjs` untuk hash password; token sesi JWT di cookie `httpOnly` |
 | Upload foto | `multer`; simpan di `uploads/`, validasi tipe (jpeg/png/webp) dan ukuran (maks 2 MB per foto) |
-| Frontend | HTML + JavaScript murni (modul ES) + Tailwind CDN; peta graph digambar dengan SVG |
+| Frontend | HTML + JavaScript murni (modul ES) + Tailwind CDN|
 | Test | `node:test` bawaan Node (`npm test`) |
 | Dependensi lain | Dilarang menambah tanpa persetujuan manusia |
 
@@ -50,7 +50,7 @@ Perintah wajib tersedia di `package.json`: `npm install`, `npm run seed`, `npm s
 - Password tidak pernah disimpan atau dicatat dalam bentuk asli.
 
 **DILARANG**
-- Menambah payment gateway, chat, rating, notifikasi push, aplikasi mobile native, atau integrasi peta eksternal (PRD bagian 3, "Tidak termasuk").
+- Menambah payment gateway, chat, rating, notifikasi push, aplikasi mobile native,.
 - Menambah posko kedua. Hanya ada satu posko.
 - Menjual atau men-service barang B3 (bagian 6.6).
 - Mengubah skema database di luar PRD bagian 11 dan "Penambahan skema yang disetujui" di bagian 7.

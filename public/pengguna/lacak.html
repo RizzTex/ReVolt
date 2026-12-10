@@ -11,6 +11,7 @@
       revolt: { 50:'#eef8f3',100:'#d8efe2',600:'#1f7a5a',700:'#186048',800:'#134c39' }
     }}}};
   </script>
+  <link rel="stylesheet" href="/vendor/maplibre-gl.css">
 </head>
 <body class="bg-gray-50 text-gray-900 min-h-screen flex flex-col">
   <nav id="site-nav"></nav>
@@ -70,7 +71,11 @@
           </div>
         </div>
         <div class="relative w-full overflow-x-auto rounded-lg border border-gray-200 bg-slate-50">
-          <svg id="map" class="w-full h-auto block" style="min-width:600px;min-height:260px" role="img" aria-label="Peta graph dan posisi armada"></svg>
+          <div class="flex items-center justify-between mb-2 gap-2">
+      <p class="text-xs text-gray-500">Geser untuk pan · scroll untuk zoom · klik kotak untuk info</p>
+      <button id="btn-mode" type="button" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50">Mode 3D</button>
+    </div>
+    <div id="map" class="w-full rounded-xl overflow-hidden border border-gray-200" style="height:420px;min-height:260px" role="application" aria-label="Peta graph dan posisi armada"></div>
         </div>
         <p class="mt-2 text-[11px] text-gray-400">Posisi diperbarui otomatis tiap 3 detik. Geser horizontal bila layar sempit.</p>
       </section>
@@ -86,7 +91,10 @@
     </div>
   </main>
 
-  <script type="module">
+    <script src="/vendor/maplibre-gl.js"></script>
+  <script src="/vendor/three.min.js"></script>
+  <script src="/vendor/GLTFLoader.js"></script>
+<script type="module">
     import { renderNav } from '/js/nav.js';
     import { requireRole } from '/js/auth.js';
     import { get } from '/js/api.js';
@@ -98,7 +106,7 @@
     const $ = (id) => document.getElementById(id);
     const els = {
       loading: $('state-loading'), error: $('state-error'), errorMsg: $('error-message'), retry: $('btn-coba-lagi'),
-      ready: $('state-ready'), map: $('map'), fleetEmpty: $('fleet-empty'), fleetList: $('fleet-list'),
+      ready: $('state-ready'), map: $('map'), btnMode: $('btn-mode'), fleetEmpty: $('fleet-empty'), fleetList: $('fleet-list'),
     };
 
     const STATUS_LABEL = {
@@ -161,6 +169,11 @@
       setTampil('loading');
       try {
         map = new GraphMap(els.map);
+        if (els.btnMode) els.btnMode.addEventListener('click', () => {
+          if (!map) return;
+          const mode3d = map.toggleMode();
+          els.btnMode.textContent = mode3d ? 'Mode 2D' : 'Mode 3D';
+        });
         await map.load();
       } catch (err) {
         els.errorMsg.textContent = err && err.message ? err.message : 'Gagal memuat peta.';

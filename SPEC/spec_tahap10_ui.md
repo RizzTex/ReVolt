@@ -17,8 +17,8 @@ Dokumen ini mengatur pekerjaan untuk menutup celah tersebut. Nomor tahap 10 hany
 - **Bukti, bukan klaim.** Setiap laporan wajib memuat: keluaran perintah mentah yang ditempel, daftar berkas yang diubah (`git status`, `git diff --stat`), dan ringkasan `npm test` apa adanya (jumlah tests, pass, fail, **cancelled**). Sub-tahap belum selesai bila `fail` atau `cancelled` di atas 0.
 - **Dilarang menulis "selesai" atau "DONE"** untuk hal yang belum diverifikasi. Bila sesuatu tidak bisa diuji (misalnya halaman di balik login yang tidak bisa dilewati browser headless), tulis "belum terverifikasi" dan sebutkan halaman mana. Manusia akan memeriksanya.
 - **Tidak mengarang endpoint.** Halaman hanya boleh memanggil endpoint yang benar-benar ada. Bila endpoint yang dibutuhkan belum ada, laporkan, jangan membuat sendiri tanpa persetujuan (kecuali ditulis eksplisit di bawah).
-- **Tanpa dependensi baru.** Frontend memakai HTML, JavaScript modul ES, dan Tailwind CDN (SPEC utama bagian 2). Tidak ada framework, tidak ada library peta eksternal (PRD bagian 3).
-- **Tanpa 3D** pada sub-tahap wajib. Visualisasi 3D hanya pada 10G (opsional) dan atas persetujuan manusia.
+- **Tanpa dependensi baru.** Frontend memakai HTML, JavaScript modul ES, dan Tailwind CDN (SPEC utama bagian 2). Tidak ada framework.
+
 - **Tangkapan layar:** gunakan Chrome headless lewat CLI (`google-chrome --headless=new --screenshot=...`), simpan di `.scratch/`. Jangan memasang Playwright atau Puppeteer tanpa persetujuan.
 - Gaya tampilan marketplace bersifat **umum**. Dilarang memakai logo, nama, atau warna merek Shopee atau marketplace lain.
 

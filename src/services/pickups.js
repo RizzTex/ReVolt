@@ -105,7 +105,7 @@ class PickupsService {
     
     for (const fleet of activeFleets) {
       const routeStops = this.db.prepare(`
-        SELECT rs.*, n.nama as node_nama, n.x, n.y
+        SELECT rs.*, n.nama as node_nama, n.x, n.y, n.lat, n.lng
         FROM route_stops rs
         JOIN nodes n ON rs.node_id = n.id
         WHERE rs.fleet_id = ?
@@ -263,7 +263,7 @@ class PickupsService {
 
     const pickup = this.db.prepare(`
       SELECT p.*, i.judul as item_judul, u.name as pengguna_nama,
-             tn.nama as tujuan_nama, tn.x as tujuan_x, tn.y as tujuan_y
+             tn.nama as tujuan_nama, tn.x as tujuan_x, tn.y as tujuan_y, tn.lat as tujuan_lat, tn.lng as tujuan_lng
       FROM pickups p
       JOIN items i ON p.item_id = i.id
       JOIN users u ON p.pengguna_id = u.id
@@ -276,7 +276,7 @@ class PickupsService {
     let routeStops = [];
     if (pickup) {
       routeStops = this.db.prepare(`
-        SELECT rs.id, rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y
+        SELECT rs.id, rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y, n.lat, n.lng
         FROM route_stops rs
         JOIN nodes n ON rs.node_id = n.id
         WHERE rs.fleet_id = ? AND rs.pickup_id = ?
@@ -312,7 +312,7 @@ class PickupsService {
   // Get fleet positions for driver (Tahap 4 + 10C: node coords, pickup, route)
   getFleetPositions(driverId) {
     const fleet = this.db.prepare(`
-      SELECT f.*, n.nama as node_nama, n.x, n.y
+      SELECT f.*, n.nama as node_nama, n.x, n.y, n.lat, n.lng
       FROM fleets f
       JOIN nodes n ON f.node_id = n.id
       WHERE f.driver_id = ?
@@ -320,7 +320,7 @@ class PickupsService {
     if (!fleet) return null;
 
     const positions = this.db.prepare(`
-      SELECT fp.*, n.nama as node_nama, n.x, n.y
+      SELECT fp.*, n.nama as node_nama, n.x, n.y, n.lat, n.lng
       FROM fleet_positions fp
       JOIN nodes n ON fp.node_id = n.id
       WHERE fp.fleet_id = ?
@@ -351,7 +351,7 @@ class PickupsService {
   // List semua armada (admin) + posisi & tugas aktif (10C)
   getAllFleets() {
     const fleets = this.db.prepare(`
-      SELECT f.*, n.nama as node_nama, n.x, n.y
+      SELECT f.*, n.nama as node_nama, n.x, n.y, n.lat, n.lng
       FROM fleets f
       JOIN nodes n ON f.node_id = n.id
       ORDER BY f.id
@@ -375,7 +375,7 @@ class PickupsService {
     const fleets = [];
     for (const row of rows) {
       const fleet = this.db.prepare(`
-        SELECT f.*, n.nama as node_nama, n.x, n.y
+        SELECT f.*, n.nama as node_nama, n.x, n.y, n.lat, n.lng
         FROM fleets f
         JOIN nodes n ON f.node_id = n.id
         WHERE f.id = ?
@@ -568,7 +568,7 @@ class PickupsService {
     const list = this.memory.getRouteStops(fleetId);
     list.clear();
     const rows = this.db.prepare(`
-      SELECT rs.id, rs.fleet_id, rs.pickup_id, rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y
+      SELECT rs.id, rs.fleet_id, rs.pickup_id, rs.urutan, rs.node_id, n.nama as node_nama, n.x, n.y, n.lat, n.lng
       FROM route_stops rs
       JOIN nodes n ON rs.node_id = n.id
       WHERE rs.fleet_id = ?

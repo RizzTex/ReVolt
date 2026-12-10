@@ -84,7 +84,6 @@ Revolt adalah aplikasi web untuk satu posko pengelolaan sampah elektronik. Warga
 
 - Proses peleburan logam itu sendiri dan optimasi rute multi-armada yang rumit. 
 
-- Aplikasi mobile native dan integrasi peta eksternal. 
 
 ### **Batasan** 
 

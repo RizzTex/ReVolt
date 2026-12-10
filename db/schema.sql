@@ -59,6 +59,8 @@ CREATE TABLE IF NOT EXISTS nodes (
   region_id INTEGER,               -- FK ke trees_wilayah (tipe='titik')
   x REAL NOT NULL,                 -- koordinat untuk peta SVG
   y REAL NOT NULL,
+  lat REAL,                        -- koordinat WGS84 untuk peta MapLibre
+  lng REAL,
   FOREIGN KEY (region_id) REFERENCES trees_wilayah(id) ON DELETE SET NULL
 );
 

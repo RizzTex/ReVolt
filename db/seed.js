@@ -21,6 +21,16 @@ async function hashPassword(password) {
 const schemaPath = resolve(process.cwd(), 'db/schema.sql');
 const schemaSql = readFileSync(schemaPath, 'utf8');
 db.exec(schemaSql);
+
+// Migrasi aman untuk DB lama yang belum punya kolom lat/lng.
+// Diekspor agar test tidak menduplikasi DDL.
+export function ensureGeoColumns(database) {
+  const cols = new Set(database.prepare('PRAGMA table_info(nodes)').all().map((c) => c.name));
+  if (!cols.has('lat')) database.exec('ALTER TABLE nodes ADD COLUMN lat REAL');
+  if (!cols.has('lng')) database.exec('ALTER TABLE nodes ADD COLUMN lng REAL');
+}
+
+ensureGeoColumns(db);
 console.log('[seed] Schema database diterapkan.');
 
 // --- Helper: idempoten insert ---
@@ -190,27 +200,32 @@ function seedTreesWilayah() {
 // ==========================================
 function seedNodes() {
   const nodes = [
-    // id, nama, tipe, region_id, x, y
-    ['P1', 'Posko Revolt', 'posko', 10, 350, 200],
-    ['R1', 'Wiyung', 'rumah', 11, 110, 170],
-    ['R2', 'Jambangan', 'rumah', 12, 200, 250],
-    ['R3', 'Darmo', 'rumah', 13, 230, 130],
-    ['R4', 'Tegalsari', 'rumah', 14, 370, 90],
-    ['R5', 'Gubeng', 'rumah', 15, 490, 150],
-    ['R6', 'Gayungan', 'rumah', 16, 300, 320],
-    ['M1', 'Sekolah Mitra A (contoh)', 'mitra', 17, 620, 100],
-    ['M2', 'Panti Mitra B (contoh)', 'mitra', 18, 560, 280],
-    ['S1', 'Smelter Mitra (contoh)', 'smelter', 19, 650, 200],
+    // id, nama, tipe, region_id, x, y, lat, lng
+    ['P1', 'Posko Revolt', 'posko', 10, 350, 200, -7.3003, 112.7375],
+    ['R1', 'Wiyung', 'rumah', 11, 110, 170, -7.3114, 112.6878],
+    ['R2', 'Jambangan', 'rumah', 12, 200, 250, -7.3221, 112.7137],
+    ['R3', 'Darmo', 'rumah', 13, 230, 130, -7.2917, 112.7380],
+    ['R4', 'Tegalsari', 'rumah', 14, 370, 90, -7.2764, 112.7367],
+    ['R5', 'Gubeng', 'rumah', 15, 490, 150, -7.2700, 112.7500],
+    ['R6', 'Gayungan', 'rumah', 16, 300, 320, -7.3300, 112.7261],
+    ['M1', 'Sekolah Mitra A (contoh)', 'mitra', 17, 620, 100, -7.2658, 112.7881],
+    ['M2', 'Panti Mitra B (contoh)', 'mitra', 18, 560, 280, -7.3150, 112.7850],
+    ['S1', 'Smelter Mitra (contoh)', 'smelter', 19, 650, 200, -7.3208, 112.7956],
   ];
 
+  const updateGeo = db.prepare(
+    'UPDATE nodes SET lat = ?, lng = ? WHERE id = ? AND (lat IS NULL OR lng IS NULL)'
+  );
   for (const n of nodes) {
     insertIfNotExists(
       'nodes',
       'SELECT 1 FROM nodes WHERE id = ?',
       [n[0]],
-      'INSERT INTO nodes (id, nama, tipe, region_id, x, y) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO nodes (id, nama, tipe, region_id, x, y, lat, lng) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       n
     );
+    // DB lama: baris sudah ada, lat/lng masih NULL.
+    updateGeo.run(n[6], n[7], n[0]);
   }
   console.log('[seed] nodes seeded.');
 }

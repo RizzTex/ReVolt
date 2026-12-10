@@ -25,7 +25,7 @@ Catatan path: SPEC menulis `SPEC.md`, `docs/PRD.md`. Di repo ini artinya `SPEC/s
 - Setiap struktur data punya unit test: kasus normal, kosong, satu elemen, dan elemen terakhir.
 - Role diperiksa **di server** pada setiap endpoint, bukan hanya di frontend.
 - Perubahan yang menyangkut beberapa tabel dilakukan dalam **satu transaksi**.
-- Dilarang: payment gateway, chat, rating, notifikasi push, aplikasi mobile native, peta eksternal, posko kedua, dan menjual atau men-service barang B3.
+- Dilarang: payment gateway, chat, rating, notifikasi push, aplikasi mobile native, posko kedua, dan menjual atau men-service barang B3.
 - Dilarang menambah dependensi, mengubah skema di luar SPEC bagian 7, atau mengubah cakupan tanpa persetujuan manusia.
 - **Dilarang menghapus atau melemahkan test** supaya tahap lolos.
 - Jangan commit `.env`, `*.sqlite`, atau isi `uploads/`. Password asli tidak pernah disimpan atau dicatat.
